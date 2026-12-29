@@ -117,7 +117,7 @@ MySQL integration test bắt buộc dùng riêng schema `toolstore_test`.
 Không trỏ test về dev hoặc database dự án khác.
 Workflow CI sẽ tải MySQL 8.4.13 native, khởi tạo DB tạm, build/test, dọn sạch,
 và upload executable JAR + minh chứng (không tự deploy).
-Quy trình CI chưa chạy trên GitHub từ file ZIP; cần xem lần Actions đầu tiên.
+Kết quả CI thật của M03 và link test evidence được ghi ở `VALIDATION.md`.
 
 ## 5. GitHub
 

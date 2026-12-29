@@ -1,5 +1,7 @@
 # Foundation validation — 29/12/2026 (Asia/Ho_Chi_Minh)
 
+Kết quả validation gói M01–M02 ban đầu (lịch sử). Xem kết quả CI M03 ở cuối file.
+
 ## Executed, PASS
 - JDK Amazon Corretto 25.0.5.1; Apache Maven 3.9.16.
 - Actual Maven `clean verify` with project POM and dependencies against the
@@ -70,8 +72,23 @@ JAR đóng gói thành công; các fixture chỉ ở test classpath. 10 case MyS
 đã biên dịch, chưa chạy local. MySQL 8.4.13 native không khởi động được tại môi trường này vì
 `Can't start server: UNIX Socket : Operation not permitted`.
 Do đó không đánh dấu các case MySQL PASS từ chạy local.
-GitHub Actions chạy native MySQL với schema `toolstore_test` để xác minh;
-chỉ sau khi CI pass và review mới đủ điều kiện merge.
+### GitHub Actions — PASS
+
+- Commit kiểm chứng: `116021ed9cdd945ac73a67c7876bddfd303c6912`.
+- Workflow [ToolStore CI — run 52446629593](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52446629593);
+  job `build` đã hoàn tất success ngày 29/12/2026.
+- Log xác nhận Java 25.0.5.1, MySQL native 8.4.13, JDBC schema
+  `toolstore_test`, `BUILD SUCCESS`.
+- 12 unit test PASS (2 foundation + 10 M03).
+- 15 MySQL integration test PASS (5 foundation + 10 M03).
+- Tổng: **27/27 PASS**, 0 failure, 0 error, 0 skipped.
+- Lỗi MySQL 1062 trong log là kết quả mong đợi của test duplicate
+  `attemptId` (unique constraint), không phải lỗi build.
+- Hai artifact đã xuất: `toolstore-jar`, `test-evidence` (Surefire,
+  Failsafe và JaCoCo). Minh chứng D03/D04 ở mức phạm vi M03, không phải
+  nghiệm thu toàn bộ đồ án.
+
+PR #1 về develop vẫn cần review độc lập; không tự merge.
 
 Các fixture mapping chưa chứng minh CartMutationReceipt, recovery
 PROCESSING qua khởi động lại, chống lặp toàn bộ use case, khóa đầy đủ từng
