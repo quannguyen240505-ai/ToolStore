@@ -1,8 +1,8 @@
-# ToolStore — Foundation M01 + M02
+# ToolStore — M01–M03
 
 Nhóm 10 · CNPM 46E · Đại học Quy Nhơn
 
-Project nền tảng cho 6 phân hệ, **chưa triển khai các use case nghiệp vụ**.
+Project nền tảng cho 6 phân hệ; M03 bổ sung domain mapping INV và kiểm chứng kỹ thuật. **Chưa triển khai trọn vẹn các use case nghiệp vụ**.
 Căn cứ: SDD v0.1, Project Plan v0.2, ODD v0.2, SRS tổng hợp v0.2,
 Business Rules v1.3 và UI HTML/Figma v0.4. Không thay đổi nhóm tài liệu đó.
 
@@ -141,16 +141,32 @@ yêu cầu PR review và CI pass. Không commit secrets, target hay file IDE.
 Cấu hình CI dùng MySQL native 8.4, không Docker. Không cấu hình deployment
 server vì SDD chốt chạy local bằng executable JAR.
 
-## 6. M03 (chưa thực hiện)
+## 6. M03 — Domain mapping và kiểm chứng Salespoint
 
-Giữ nguyên thiết kế: AccountProfile ↔ UserAccount 1:1, ToolProduct kế thừa
-Product, UniqueInventoryItem là nguồn tồn duy nhất, StaffCart bền vững,
-ToolStoreOrder kế thừa Order, Strategy Pattern thanh toán mô phỏng.
-Giữ `salespoint.inventory.disable-updates=false`; listener Salespoint giảm
-tồn một lần, INV chỉ cập nhật metadata. Kiểm chứng JPA mapping, VND,
-transaction/rollback listener, khóa, xác nhận lặp và phục hồi PROCESSING
-trong M03. Không dùng EUR giả, không thêm nghiệp vụ, không tạo lớp/trường
-song song với Object Design đã chốt.
+Phạm vi hiện tại: ODD v0.2, Method Contracts INV/ORD v0.3, CART/SALE v0.4,
+ACC/PRD v0.1, Business Rules v1.3. Không thay đổi Use Case, giao diện,
+phân quyền hay phương án giao dịch đã chốt.
+
+- Production INV: `InventoryMetadata`, `StockReceipt`, `StockReceiptLine`,
+  `StockChange`, các enum và repository. Metadata không chứa số tồn;
+  `InventoryLockRepository` khóa `UniqueInventoryItem` thật trong transaction,
+  không cộng/trừ kho. `StockReceipt` bảo vệ bất biến của phiếu và không cho
+  sửa phiếu hoàn tất.
+- ACC/PRD/CART/SALE/ORD: các lớp `Mapping*` chỉ là fixture JPA tại
+  `src/test/java/vn/edu/qnu/toolstoremapping`, được scan rõ ràng bởi cấu hình
+  test. Chúng không có trong JAR, không phải model nghiệp vụ chính thức
+  và không thay thế lớp do Sáng/Quốc triển khai.
+- `SalespointVndTest` kiểm chứng mặc định EUR của Salespoint khi rỗng và
+  cách tính tổng VND từ native OrderLine, không sửa giá gốc.
+- `SalespointDomainMappingIT` kiểm chứng mapping MySQL, giá hiệu lực,
+  phiếu nhập, snapshot đơn/payment, listener, rollback T1/T2 và khóa tồn
+  bằng transaction thật. Không dùng H2 hoặc mock.
+
+M03 không hoàn thành service/controller/UI, tạo tài khoản thật, chống lặp
+toàn bộ Checkout hoặc phân quyền. Các service tiếp theo phải phối hợp khóa
+theo thứ tự ACC → giỏ/lượt hoặc phiếu → sản phẩm → tồn → metadata.
+Chạy `-Pmysql-it clean verify` và review PR trước khi tích hợp.
+Xem `VALIDATION.md` để biết phép kiểm nào đã thực sự chạy.
 
 ## 7. Kết quả kiểm tra gói
 

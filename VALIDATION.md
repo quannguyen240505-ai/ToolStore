@@ -38,3 +38,41 @@ Finished at: 2026-12-29T00:01:04+07:00
 
 Only the project foundation is delivered. M03 and business use cases are
 not implemented, and no 148 business scenarios are claimed to have passed.
+
+---
+
+# M03 — Domain mapping (29/12/2026)
+
+## Căn cứ và ranh giới
+
+- ODD v0.2 §2–3, §6; INV/ORD Method Contracts v0.3 §2.1–2.10;
+  CART/SALE Method Contracts v0.4; ACC/PRD v0.1.
+- Chỉ INV mapping là mã production. Mapping ACC/PRD/CART/SALE/ORD là
+  fixture test; không thay đổi phần nghiệp vụ của thành viên khác.
+- Chưa có endpoint, service xử lý hoàn tất nhập/bán, tạo mã phiếu/đơn,
+  xử lý phiên, recovery sau restart, kiểm quyền ORD hay UI mới.
+
+## Kiểm chứng
+
+| Phạm vi | Test |
+| --- | --- |
+| Ngưỡng, trạng thái, bất biến phiếu | InventoryMetadataTest, StockReceiptTest |
+| Mặc định EUR và tổng VND từ OrderLine | SalespointVndTest |
+| UserAccount/profile, Product subclass, Catalog, lịch giá | SalespointDomainMappingIT |
+| Phiếu nhập và native UniqueInventoryItem | SalespointDomainMappingIT |
+| ToolStoreOrder, snapshots, PaymentInfo CASH/BANK_TRANSFER, Accountancy, listener | SalespointDomainMappingIT |
+| Rollback T2 khi T1 đã commit; thiếu tồn; unique attempt; khóa concurrent | SalespointDomainMappingIT |
+
+Môi trường validation: Amazon Corretto 25.0.5.1, Maven 3.9.16, Salespoint
+11.0.0. Chạy `clean verify` bằng cache dependency chính thức đã tải: **BUILD SUCCESS,
+12 test chạy, 0 failure, 0 error, 0 skipped** (2 test foundation + 10 test M03).
+JAR đóng gói thành công; các fixture chỉ ở test classpath. 10 case MySQL M03
+đã biên dịch, chưa chạy local. MySQL 8.4.13 native không khởi động được tại môi trường này vì
+`Can't start server: UNIX Socket : Operation not permitted`.
+Do đó không đánh dấu các case MySQL PASS từ chạy local.
+GitHub Actions chạy native MySQL với schema `toolstore_test` để xác minh;
+chỉ sau khi CI pass và review mới đủ điều kiện merge.
+
+Các fixture mapping chưa chứng minh CartMutationReceipt, recovery
+PROCESSING qua khởi động lại, chống lặp toàn bộ use case, khóa đầy đủ từng
+phân hệ hay security. Các bước đó thuộc implementation của service.
