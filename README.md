@@ -1,0 +1,162 @@
+# ToolStore — Foundation M01 + M02
+
+Nhóm 10 · CNPM 46E · Đại học Quy Nhơn
+
+Project nền tảng cho 6 phân hệ, **chưa triển khai các use case nghiệp vụ**.
+Căn cứ: SDD v0.1, Project Plan v0.2, ODD v0.2, SRS tổng hợp v0.2,
+Business Rules v1.3 và UI HTML/Figma v0.4. Không thay đổi nhóm tài liệu đó.
+
+## 1. Stack
+
+- Java 25, Maven Wrapper 3.9.16, Spring Boot 4.1.1, Salespoint 11.0.0.
+- MySQL 8.4 LTS, Spring Data JPA/Hibernate, Spring Security.
+- Spring MVC, Thymeleaf, Bootstrap 5.3.8 (WebJar, không cần CDN).
+- JUnit, Spring Boot Test, JaCoCo 0.8.14; GitHub Actions.
+- Không dùng Docker, H2 thay cho MySQL, Mockito, MockMvc hoặc Testcontainers.
+
+## 2. Chạy trên Windows (PowerShell)
+
+Mở thư mục chứa `pom.xml` trong Spring Tools for Eclipse:
+File → Import → Maven → Existing Maven Projects.
+Project SDK phải là JDK 25; Maven Wrapper tự tải Maven.
+
+### Chuẩn bị database (một lần)
+
+Mở MySQL 8.4 đang có trên máy. Kiểm tra bằng `SELECT VERSION();`.
+Chạy SQL trong `db/setup.local.example.sql` bằng tài khoản quản trị
+sau khi thay hai placeholder mật khẩu bằng mật khẩu riêng, khác nhau.
+Chỉ tạo database mới `toolstore_dev` và `toolstore_test`, không dùng
+database của dự án Rental. Đừng lưu mật khẩu vào file source; nếu cần
+bản SQL riêng thì dùng `db/setup.local.sql` (đã gitignore).
+Nếu tên database đã tồn tại, dừng và kiểm tra nguồn gốc; không DROP dữ liệu.
+
+### Build, test thật, chạy
+
+Trong PowerShell ở thư mục project:
+
+```powershell
+. .\scripts\set-env.ps1
+.\mvnw.cmd -v
+.\mvnw.cmd -Pmysql-it clean verify
+.\mvnw.cmd spring-boot:run
+```
+
+Mở http://localhost:8081. Chỉ có trang kiểm tra nền tảng, không phải
+prototype nghiệp vụ. Port 8081 được chọn để tránh xung đột với Rental chạy
+8080. Nếu cần, đặt `$env:TOOLSTORE_PORT = "8082"` trước khi chạy.
+Nếu PowerShell chặn script, kiểm tra nội dung rồi cho phép chỉ trong
+phiên hiện tại: `Set-ExecutionPolicy -Scope Process RemoteSigned`;
+với file nhận từ internet có thể dùng `Unblock-File .\scripts\set-env.ps1`.
+Không thay execution policy toàn máy.
+
+```powershell
+# Chỉ build/unit test (không cần MySQL). KHÔNG phải kết quả tích hợp.
+.\mvnw.cmd clean verify
+
+# Sau khi cung cấp biến môi trường dev, chạy JAR:
+java -jar target\toolstore.jar
+```
+
+Nếu đã chạy spring-boot:run, dừng bằng Ctrl+C trước khi chạy JAR.
+Biến môi trường chỉ có hiệu lực trong cửa sổ terminal hiện tại.
+Nếu dùng Run As Spring Boot App của Eclipse, nhập các biến tương ứng trong
+Run Configurations → Environment; không lưu cấu hình chứa bí mật vào Git.
+Có thể sửa biến URL khi dùng cổng MySQL khác, nhưng giữ tên schema đúng.
+
+## 3. Cấu trúc và quyền sở hữu
+
+```text
+src/main/java/vn/edu/qnu/toolstore/
+  ToolStoreApplication.java
+  config/     # security / clock / trang kiểm tra nền tảng
+  account/    # ACC - Sáng
+  product/    # PRD - Sáng
+  inventory/  # INV - Quân
+  cart/       # CART - Quốc
+  sale/       # SALE - Quốc
+  order/      # ORD - Quốc ghi đơn; Quân tra cứu
+  shared/     # kiểu dùng chung, chỉ thêm khi có giao kèo được thống nhất
+src/main/resources/
+  templates/
+  static/css/
+src/test/
+  java/
+  resources/application-test.properties
+```
+
+Mỗi phân hệ tổ chức lớp theo trách nhiệm controller/service/domain/repository/dto
+khi triển khai theo UML, không sinh model trùng từ đầu.
+Các package-info giữ chỗ; không chứa class nghiệp vụ.
+Không seed OWNER hoặc tạo tài khoản giả: ACC sẽ thực hiện đúng nghiệp vụ
+duy nhất một OWNER, mật khẩu tạm, vô hiệu phiên và phạm vi quyền.
+
+**Security foundation tạm:** chỉ GET/HEAD trang kiểm tra và CSS/Bootstrap
+được phép, mọi endpoint khác bị từ chối. CSRF không bị vô hiệu hóa.
+Salespoint cung cấp PasswordEncoder; không đăng ký thêm bean cạnh tranh.
+Timeout 30 phút. Chưa có cơ chế đăng nhập, session revocation, role hierarchy
+hay xác thực nghiệp vụ; Sáng hoàn thiện phần này theo ACC và thay chain tạm.
+Không mở toàn bộ endpoint bằng permitAll.
+
+**Shared configuration:** Clock dùng Asia/Ho_Chi_Minh; JVM khi chạy main
+cũng đặt giờ cửa hàng để phù hợp thời gian Salespoint. Điều này chỉ chuẩn bị
+hạ tầng, chưa triển khai giá hiệu lực lúc 00:00. Ảnh/upload nằm ngoài JAR,
+trong local-data/uploads (đã gitignore).
+`ddl-auto=update` chỉ dùng cho dev/test mới, không dành cho production.
+Cần xem xét migration phiên bản lược đồ trước bàn giao cuối.
+
+## 4. Kiểm thử
+
+- Unit: `StoreTimeConfigurationTest` — 2 case.
+- Integration: `ToolStoreFoundationIT` — 5 case trong profile `mysql-it`:
+  khởi tạo Salespoint, JDBC với MySQL 8.4/schema test, đọc repository JPA,
+  PasswordEncoder và HTTP thật kiểm chứng fail-closed + Bootstrap.
+- Kết quả trong `target/surefire-reports`, `target/failsafe-reports`
+  và `target/site/jacoco/index.html`. Đây không phải kiểm thử 148 Scenario.
+
+MySQL integration test bắt buộc dùng riêng schema `toolstore_test`.
+Không trỏ test về dev hoặc database dự án khác.
+Workflow CI sẽ tải MySQL 8.4.13 native, khởi tạo DB tạm, build/test, dọn sạch,
+và upload executable JAR + minh chứng (không tự deploy).
+Quy trình CI chưa chạy trên GitHub từ file ZIP; cần xem lần Actions đầu tiên.
+
+## 5. GitHub
+
+Tạo một repository riêng, chưa khởi tạo README trên GitHub nếu push project này.
+Trong thư mục project:
+
+```powershell
+git init -b main
+git add .
+git commit -m "chore: initialize ToolStore M01 M02 foundation"
+git remote add origin <URL_REPOSITORY_CUA_NHOM>
+git push -u origin main
+git switch -c develop
+git push -u origin develop
+```
+
+Tạo PR vào develop: `feat/acc-...`, `feat/prd-...`, `feat/inv-...`,
+`feat/cart-...`, `feat/sale-...`, `feat/ord-...`.
+Bật branch protection cho main/develop khi repo và plan GitHub hỗ trợ;
+yêu cầu PR review và CI pass. Không commit secrets, target hay file IDE.
+Cấu hình CI dùng MySQL native 8.4, không Docker. Không cấu hình deployment
+server vì SDD chốt chạy local bằng executable JAR.
+
+## 6. M03 (chưa thực hiện)
+
+Giữ nguyên thiết kế: AccountProfile ↔ UserAccount 1:1, ToolProduct kế thừa
+Product, UniqueInventoryItem là nguồn tồn duy nhất, StaffCart bền vững,
+ToolStoreOrder kế thừa Order, Strategy Pattern thanh toán mô phỏng.
+Giữ `salespoint.inventory.disable-updates=false`; listener Salespoint giảm
+tồn một lần, INV chỉ cập nhật metadata. Kiểm chứng JPA mapping, VND,
+transaction/rollback listener, khóa, xác nhận lặp và phục hồi PROCESSING
+trong M03. Không dùng EUR giả, không thêm nghiệp vụ, không tạo lớp/trường
+song song với Object Design đã chốt.
+
+## 7. Kết quả kiểm tra gói
+
+Xem `VALIDATION.md` để phân biệt kiểm chứng đã chạy và việc còn mở.
+
+Tài liệu API:
+- https://st.inf.tu-dresden.de/SalesPoint/
+- https://st.inf.tu-dresden.de/SalesPoint/changelog.html
+- https://docs.spring.io/spring-boot/4.1/
