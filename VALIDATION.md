@@ -93,3 +93,30 @@ PR #1 về develop vẫn cần review độc lập; không tự merge.
 Các fixture mapping chưa chứng minh CartMutationReceipt, recovery
 PROCESSING qua khởi động lại, chống lặp toàn bộ use case, khóa đầy đủ từng
 phân hệ hay security. Các bước đó thuộc implementation của service.
+
+## M03 - Kiểm chứng sau khi xử lý Review (30/12/2026)
+
+- Xử lý các finding về Domain Locking và Test Database Protection trong PR #1.
+- Giữ nguyên Business Rules và Method Contracts đã thống nhất.
+- Chuẩn hóa MySQL 8.0.45 cho môi trường local và CI.
+- Cấu hình Transaction Isolation READ_COMMITTED cho ToolStore.
+- Bổ sung Regression Test để kiểm tra dữ liệu dưới khóa và bảo vệ cơ sở dữ liệu kiểm thử.
+
+### Kiểm thử trên máy local - PASS
+
+- Java: Temurin 25.0.2.
+- Maven: 3.9.16.
+- MySQL: 8.0.45.
+- Cơ sở dữ liệu: toolstore_test.
+- Lệnh kiểm thử: mvn -Pmysql-it clean verify.
+- Unit Test: 14/14 PASS.
+- Integration Test: 17/17 PASS.
+- Tổng cộng: 31/31 PASS, không có Failure, Error hoặc Skipped.
+- BUILD SUCCESS trong 20.831 giây.
+- Thời điểm hoàn thành: 00:27:26 ngày 30/12/2026 (UTC+7).
+
+### GitHub Actions
+
+- Đã cố định gói MySQL 8.0.45 native và mã SHA-256.
+- Đang chờ kiểm chứng CI với cấu hình mới.
+- PR #1 cần được thành viên khác review trước khi merge vào develop.

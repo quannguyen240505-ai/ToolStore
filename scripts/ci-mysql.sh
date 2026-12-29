@@ -12,11 +12,11 @@ cleanup() {
 }
 trap cleanup EXIT
 
-archive=mysql-8.4.13-linux-glibc2.28-x86_64-minimal.tar.xz
+archive=mysql-8.0.45-linux-glibc2.17-x86_64-minimal.tar.xz
 curl --fail --location --retry 3 --max-time 180 \
-  "https://cdn.mysql.com/Downloads/MySQL-8.4/$archive" -o "$work/$archive"
+  "https://downloads.mysql.com/archives/get/p/23/file/$archive" -o "$work/$archive"
 # Hash of the pinned archive retrieved over verified HTTPS during foundation validation.
-echo "5dfbb764f731df40ef9e4f5d69aed32bdac8ba1af20bd96b7d40a942d83d4ed2  $work/$archive" | sha256sum --check
+echo "a524f4163e7807b3e07cfe0109a13379bb8da4d3bdfac8521ae7f1ecb1623ab5  $work/$archive" | sha256sum --check
 tar -xJf "$work/$archive" -C "$work"
 mysql="$work/${archive%.tar.xz}"
 mkdir -p "$work/compat" "$work/db"

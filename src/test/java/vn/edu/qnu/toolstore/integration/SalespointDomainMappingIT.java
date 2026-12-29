@@ -38,6 +38,7 @@ import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.context.annotation.Import;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.edu.qnu.toolstore.ToolStoreApplication;
@@ -48,6 +49,7 @@ import vn.edu.qnu.toolstore.inventory.domain.StockReceipt;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryLockRepository;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.inventory.repository.StockReceiptRepository;
+import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 import vn.edu.qnu.toolstoremapping.MappingAccountProfile;
 import vn.edu.qnu.toolstoremapping.MappingCartLine;
 import vn.edu.qnu.toolstoremapping.MappingCheckoutAttempt;
@@ -64,7 +66,7 @@ import static org.junit.jupiter.api.Assertions.*;
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
-@Import(DomainMappingConfiguration.class)
+@Import({DomainMappingConfiguration.class, TestDatabaseGuard.class})
 class SalespointDomainMappingIT {
 
     private static final Instant NOW = Instant.parse("2026-12-29T03:00:00Z");
@@ -337,6 +339,65 @@ class SalespointDomainMappingIT {
         } finally {
             cleanup(fixture);
         }
+    }
+
+    @Test
+    void receiptAndMetadataLocksRefreshEarlierReads() {
+        var fixture = transactions.execute(status -> seed());
+        assertNotNull(fixture);
+        var receiptId = transactions.execute(status -> {
+            var receipt = new StockReceipt(fixture.userId());
+            receipt.addLine(fixture.productId(), 2);
+            receipts.save(receipt);
+            return receipt.getId();
+        });
+        assertNotNull(receiptId);
+
+        try {
+            transactions.executeWithoutResult(status -> {
+                // Read both entities before a different transaction commits changes.
+                var staleReceipt = receipts.findById(receiptId).orElseThrow();
+                var staleMetadata = metadata.findById(fixture.productId()).orElseThrow();
+                assertEquals(ReceiptState.DRAFT, staleReceipt.getState());
+                assertEquals(2, staleReceipt.getLines().getFirst().getQuantity());
+                assertEquals(5, staleMetadata.getThreshold());
+
+                var writer = new TransactionTemplate(transactionManager);
+                writer.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+                writer.setTimeout(20);
+                writer.executeWithoutResult(writeStatus -> {
+                    var receipt = receipts.lockById(receiptId).orElseThrow();
+                    var item = inventoryLocks.lockByProductIds(List.of(fixture.productId())).getFirst();
+                    var info = metadata.lockById(fixture.productId()).orElseThrow();
+                    receipt.updateLine(fixture.productId(), 3);
+                    item.increaseQuantity(Quantity.of(3));
+                    receipt.recordStock(fixture.productId(), new StockChange(10, 13));
+                    info.changeThreshold(9);
+                    info.markUpdated(LOCAL_NOW.plusHours(1));
+                    receipt.complete("PN-" + fixture.sku(), LOCAL_NOW.plusHours(1));
+                });
+
+                // The persistence context already contains old versions of these objects.
+                var receipt = receipts.lockById(receiptId).orElseThrow();
+                var info = metadata.lockById(fixture.productId()).orElseThrow();
+                assertEquals(ReceiptState.COMPLETED, receipt.getState());
+                assertEquals(3, receipt.getLines().getFirst().getQuantity());
+                assertEquals(13, receipt.getLines().getFirst().getQuantityAfter());
+                assertEquals(9, info.getThreshold());
+                assertEquals(LOCAL_NOW.plusHours(1), info.getUpdatedAt());
+            });
+        } finally {
+            transactions.executeWithoutResult(status -> receipts.deleteById(receiptId));
+            cleanup(fixture);
+        }
+    }
+
+    @Test
+    void receiptAndMetadataLocksRequireExistingTransaction() {
+        assertThrows(IllegalTransactionStateException.class,
+                () -> receipts.lockById(UUID.randomUUID()));
+        assertThrows(IllegalTransactionStateException.class,
+                () -> metadata.lockById(ProductIdentifier.of("not-persisted")));
     }
 
     @Test

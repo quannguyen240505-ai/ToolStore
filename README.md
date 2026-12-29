@@ -9,7 +9,7 @@ Business Rules v1.3 và UI HTML/Figma v0.4. Không thay đổi nhóm tài liệu
 ## 1. Stack
 
 - Java 25, Maven Wrapper 3.9.16, Spring Boot 4.1.1, Salespoint 11.0.0.
-- MySQL 8.4 LTS, Spring Data JPA/Hibernate, Spring Security.
+- MySQL 8.0.45, Spring Data JPA/Hibernate, Spring Security.
 - Spring MVC, Thymeleaf, Bootstrap 5.3.8 (WebJar, không cần CDN).
 - JUnit, Spring Boot Test, JaCoCo 0.8.14; GitHub Actions.
 - Không dùng Docker, H2 thay cho MySQL, Mockito, MockMvc hoặc Testcontainers.
@@ -22,7 +22,7 @@ Project SDK phải là JDK 25; Maven Wrapper tự tải Maven.
 
 ### Chuẩn bị database (một lần)
 
-Mở MySQL 8.4 đang có trên máy. Kiểm tra bằng `SELECT VERSION();`.
+Mở MySQL 8.0.45 đang có trên máy. Kiểm tra bằng `SELECT VERSION();`.
 Chạy SQL trong `db/setup.local.example.sql` bằng tài khoản quản trị
 sau khi thay hai placeholder mật khẩu bằng mật khẩu riêng, khác nhau.
 Chỉ tạo database mới `toolstore_dev` và `toolstore_test`, không dùng
@@ -108,14 +108,14 @@ Cần xem xét migration phiên bản lược đồ trước bàn giao cuối.
 
 - Unit: `StoreTimeConfigurationTest` — 2 case.
 - Integration: `ToolStoreFoundationIT` — 5 case trong profile `mysql-it`:
-  khởi tạo Salespoint, JDBC với MySQL 8.4/schema test, đọc repository JPA,
+  khởi tạo Salespoint, JDBC với MySQL 8.0.45/schema test, đọc repository JPA,
   PasswordEncoder và HTTP thật kiểm chứng fail-closed + Bootstrap.
 - Kết quả trong `target/surefire-reports`, `target/failsafe-reports`
   và `target/site/jacoco/index.html`. Đây không phải kiểm thử 148 Scenario.
 
 MySQL integration test bắt buộc dùng riêng schema `toolstore_test`.
 Không trỏ test về dev hoặc database dự án khác.
-Workflow CI sẽ tải MySQL 8.4.13 native, khởi tạo DB tạm, build/test, dọn sạch,
+Workflow CI sẽ tải MySQL 8.0.45 native, khởi tạo DB tạm, build/test, dọn sạch,
 và upload executable JAR + minh chứng (không tự deploy).
 Kết quả CI thật của M03 và link test evidence được ghi ở `VALIDATION.md`.
 
@@ -138,7 +138,7 @@ Tạo PR vào develop: `feat/acc-...`, `feat/prd-...`, `feat/inv-...`,
 `feat/cart-...`, `feat/sale-...`, `feat/ord-...`.
 Bật branch protection cho main/develop khi repo và plan GitHub hỗ trợ;
 yêu cầu PR review và CI pass. Không commit secrets, target hay file IDE.
-Cấu hình CI dùng MySQL native 8.4, không Docker. Không cấu hình deployment
+Cấu hình CI dùng MySQL native 8.0.45, không Docker. Không cấu hình deployment
 server vì SDD chốt chạy local bằng executable JAR.
 
 ## 6. M03 — Domain mapping và kiểm chứng Salespoint
