@@ -157,7 +157,19 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 ### Trạng thái tích hợp
 
 - Đã kiểm chứng trên môi trường local.
-- Chờ CI và Code Review độc lập.
+- Checkpoint đã kiểm chứng: 6a56a77748918b9e416176324d371f75bdbe6b60.
+- [CI Push - Run 52704105059](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52704105059): PASS.
+- [CI Pull Request - Run 52704147416](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52704147416): PASS.
+- Mỗi lượt kiểm thử: 14 Unit Test + 17 Integration Test = 31/31 PASS.
+- Không có Failure, Error hoặc Skipped.
+- GitHub ghi nhận PR #22 ở trạng thái APPROVED tại checkpoint trên.
+- Cập nhật hướng dẫn cổng 8081 và bổ sung kiểm thử HTTP cho base.css.
+- Regression Test sau Review: 31/31 PASS (14 Unit Test + 17 Integration Test).
+- MySQL 8.0.45, database toolstore_test, READ_COMMITTED.
+- Không có Failure, Error hoặc Skipped.
+- BUILD SUCCESS trong 33.528 giây.
+- Hoàn thành lúc 20:41:19 ngày 30/12/2026 (UTC+7).
+- Đang chờ CI xác nhận commit xử lý góp ý.
 - Chưa merge vào develop.
 - Phạm vi kiểm chứng là Shared UI Foundation và Regression Test
   của nền tảng, không phải nghiệm thu toàn bộ nghiệp vụ.

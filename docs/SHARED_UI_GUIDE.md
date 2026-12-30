@@ -26,7 +26,7 @@ Dùng th:text để hiển thị dữ liệu, th:field cho form có binding ph�
 
 ## Kiểm chứng
 
-Chạy mvn -Pmysql-it clean verify với MySQL 8.0.45 và database toolstore_test đã cấu hình. Sau đó chạy mvn spring-boot:run với cấu hình database dev, mở http://localhost:8080/, kiểm tra bố cục, trạng thái disable, focus khi dùng Tab và độ co giãn cửa sổ. Các URL nghiệp vụ vẫn phải bị chặn.
+Chạy mvn -Pmysql-it clean verify với MySQL 8.0.45 và database toolstore_test đã cấu hình. Sau đó chạy mvn spring-boot:run với cấu hình database dev, mở http://localhost:8081/, kiểm tra bố cục, trạng thái disable, focus khi dùng Tab và độ co giãn cửa sổ. Các URL nghiệp vụ vẫn phải bị chặn.
 
 ## Phần tiếp theo
 

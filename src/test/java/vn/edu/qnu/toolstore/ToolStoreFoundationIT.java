@@ -94,7 +94,7 @@ class ToolStoreFoundationIT {
                         uri("/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js")).GET().build(),
                 HttpResponse.BodyHandlers.discarding());
         assertEquals(200, script.statusCode());
-        for (String path : new String[]{"/css/app.css", "/css/core/tokens.css",
+        for (String path : new String[]{"/css/app.css", "/css/core/tokens.css", "/css/core/base.css",
                 "/css/layouts/shell.css", "/css/components/components.css", "/css/foundation.css"}) {
             var stylesheet = client.send(HttpRequest.newBuilder(uri(path)).GET().build(),
                     HttpResponse.BodyHandlers.discarding());
