@@ -81,7 +81,7 @@ src/main/resources/
   static/css/
 src/test/
   java/
-  resources/application-test.properties
+  resources/application-test.yml
 ```
 
 Mỗi phân hệ tổ chức lớp theo trách nhiệm controller/service/domain/repository/dto

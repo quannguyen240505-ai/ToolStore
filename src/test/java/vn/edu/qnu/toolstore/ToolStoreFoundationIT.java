@@ -80,6 +80,26 @@ class ToolStoreFoundationIT {
                 HttpResponse.BodyHandlers.ofString());
         assertEquals(200, root.statusCode());
         assertTrue(root.body().contains("ToolStore"));
+        assertTrue(root.body().contains("ts-shell"));
+        assertTrue(root.body().contains("ts-nav__item"));
+        assertTrue(root.body().contains("aria-disabled=\"true\""));
+        assertTrue(root.body().contains("ts-input"));
+        assertTrue(root.body().contains("ts-empty"));
+        assertTrue(root.body().contains("ts-brand__mark"));
+        assertTrue(root.body().contains("ts-icon"));
+        assertTrue(root.body().contains("ts-search"));
+        assertTrue(root.body().contains("ts-pagination"));
+        assertTrue(root.body().contains("sample-modal"));
+        var script = client.send(HttpRequest.newBuilder(
+                        uri("/webjars/bootstrap/5.3.8/js/bootstrap.bundle.min.js")).GET().build(),
+                HttpResponse.BodyHandlers.discarding());
+        assertEquals(200, script.statusCode());
+        for (String path : new String[]{"/css/app.css", "/css/core/tokens.css",
+                "/css/layouts/shell.css", "/css/components/components.css", "/css/foundation.css"}) {
+            var stylesheet = client.send(HttpRequest.newBuilder(uri(path)).GET().build(),
+                    HttpResponse.BodyHandlers.discarding());
+            assertEquals(200, stylesheet.statusCode(), path);
+        }
         var asset = client.send(HttpRequest.newBuilder(
                         uri("/webjars/bootstrap/5.3.8/css/bootstrap.min.css")).GET().build(),
                 HttpResponse.BodyHandlers.discarding());

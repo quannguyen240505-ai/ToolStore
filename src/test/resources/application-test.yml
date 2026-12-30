@@ -1,0 +1,15 @@
+spring:
+  datasource:
+    # Sử dụng Database Test riêng,
+    # không sử dụng Database Development.
+    url: "${TOOLSTORE_TEST_DB_URL:jdbc:mysql://localhost:3306/toolstore_test}"
+    username: "${TOOLSTORE_TEST_DB_USERNAME}"
+    password: "${TOOLSTORE_TEST_DB_PASSWORD}"
+
+  jpa:
+    hibernate:
+      ddl-auto: update
+
+salespoint:
+  storage:
+    location: ./target/test-uploads

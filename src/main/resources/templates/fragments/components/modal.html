@@ -1,0 +1,16 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="modal(id, title, message, actions)"
+     class="modal fade ts-modal" th:id="${id}" tabindex="-1" th:attr="aria-labelledby=${id + '-title'}">
+    <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h2 class="modal-title" th:id="${id + '-title'}" th:text="${title}"></h2>
+                <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
+            </div>
+            <div class="modal-body" th:text="${message}"></div>
+            <div class="modal-footer">
+                <button type="button" class="ts-button" data-bs-dismiss="modal">Quay lại</button>
+                <th:block th:replace="${actions}"></th:block>
+            </div>
+        </div>
+    </div>
+</div>

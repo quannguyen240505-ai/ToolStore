@@ -1,0 +1,35 @@
+:root {
+	--ts-font: Inter, "Segoe UI", Arial, sans-serif;
+	--ts-primary: #047254;
+	--ts-primary-hover: #065e46;
+	--ts-primary-outline: #a9c9bd;
+	--ts-canvas: #f8fafc;
+	--ts-surface: #fff;
+	--ts-soft: #f1f5f9;
+	--ts-selected: #eff8f4;
+	--ts-neutral: #edf1f5;
+	--ts-ink: #0f172a;
+	--ts-body: #26364b;
+	--ts-muted: #475569;
+	--ts-placeholder: #64748b;
+	--ts-code: #334155;
+	--ts-border: #e2e8f0;
+	--ts-panel-border: #dbe3eb;
+	--ts-input-border: #d5dee8;
+	--ts-nav: #253345;
+	--ts-nav-active: #344d54;
+	--ts-nav-hover: #304053;
+	--ts-nav-text: #dbe4ed;
+	--ts-nav-icon: #bcc9d8;
+	--ts-nav-active-icon: #9ee9ce;
+	--ts-accent: #65d2ab;
+	--ts-success: #166534;
+	--ts-success-bg: #e9f6ed;
+	--ts-warning: #92400e;
+	--ts-warning-bg: #fff4d7;
+	--ts-danger: #b91c1c;
+	--ts-danger-bg: #fce8e8;
+	--ts-focus: #2563eb;
+	--ts-radius: 8px;
+	--ts-sidebar-width: 238px;
+}

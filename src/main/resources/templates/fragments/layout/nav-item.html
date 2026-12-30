@@ -1,0 +1,11 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="item(key, label, active, links, preview)"
+          th:with="available=${!preview and links != null and links[key] != null}, iconName=${key == 'products' ? 'box' : (key == 'inventory' ? 'warehouse' : (key == 'receipts' ? 'history' : (key == 'orders' ? 'receipt' : (key == 'account' ? 'users' : 'cart'))))}">
+    <a th:if="${available}" class="ts-nav__item" th:href="@{${links[key]}}"
+       th:attr="aria-current=${active == key ? 'page' : null}" >
+        <svg th:replace="~{fragments/components/icon :: icon(${iconName})}"></svg><span th:text="${label}"></span>
+    </a>
+    <span th:unless="${available}" class="ts-nav__item" aria-disabled="true"
+          th:attr="aria-current=${active == key ? 'page' : null}" >
+        <svg th:replace="~{fragments/components/icon :: icon(${iconName})}"></svg><span th:text="${label}"></span>
+    </span>
+</th:block>

@@ -1,0 +1,16 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:fragment="layout(title, content)">
+<head th:replace="~{fragments/layout/head :: head(${title}, false)}"></head>
+<body>
+<div class="ts-auth">
+    <aside class="ts-auth__brand">
+        <div th:replace="~{fragments/layout/brand :: brand}"></div>
+        <h1>Quản lý cửa hàng dụng cụ</h1>
+    </aside>
+    <main class="ts-auth__main">
+        <div class="ts-auth__content"><th:block th:replace="${content}"></th:block></div>
+    </main>
+</div>
+    <th:block th:replace="~{fragments/layout/scripts :: scripts}"></th:block>
+</body>
+</html>

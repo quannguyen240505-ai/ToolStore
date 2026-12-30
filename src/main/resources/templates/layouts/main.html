@@ -1,0 +1,18 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:fragment="layout(title, role, active, userName, links, preview, accountActions, content)">
+<head th:replace="~{fragments/layout/head :: head(${title}, ${preview})}"></head>
+<body>
+<a class="ts-skip" href="#main-content">Chuyển đến nội dung chính</a>
+<div class="ts-shell">
+    <aside th:replace="~{fragments/layout/sidebar :: sidebar(${role}, ${active}, ${links}, ${preview}, ${accountActions})}"></aside>
+    <div class="ts-workspace">
+        <header th:replace="~{fragments/layout/header :: header(${title}, ${role}, ${userName}, ${preview})}"></header>
+        <main id="main-content" class="ts-main" tabindex="-1">
+            <th:block th:replace="${content}"></th:block>
+        </main>
+    </div>
+</div>
+    <th:block th:replace="~{fragments/layout/scripts :: scripts}"></th:block>
+</body>
+</html>
