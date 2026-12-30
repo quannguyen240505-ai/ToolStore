@@ -118,5 +118,12 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 ### GitHub Actions
 
 - Đã cố định gói MySQL 8.0.45 native và mã SHA-256.
-- Đang chờ kiểm chứng CI với cấu hình mới.
+- Đã kiểm chứng thành công trên Ubuntu 22.04 với MySQL 8.0.45 native.
+- Checkpoint: 48966723dd622d2f8e3791fbc989b955d985726a.
+- [CI Push - Run 52578282630](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52578282630): PASS.
+- [CI Pull Request - Run 52578292935](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52578292935): PASS.
+- Mỗi lượt kiểm thử: 14 Unit Test + 17 Integration Test = 31/31 PASS.
+- Không có Failure, Error hoặc Skipped.
+- BUILD SUCCESS; xuất thành công artifact toolstore-jar và test-evidence.
+- Quốc đã review độc lập và Approve checkpoint 4896672 trong phạm vi M03.
 - PR #1 cần được thành viên khác review trước khi merge vào develop.
