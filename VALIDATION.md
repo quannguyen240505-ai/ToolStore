@@ -127,3 +127,49 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - BUILD SUCCESS; xuất thành công artifact toolstore-jar và test-evidence.
 - Quốc đã review độc lập và Approve checkpoint 4896672 trong phạm vi M03.
 - PR #1 cần được thành viên khác review trước khi merge vào develop.
+## Shared UI Foundation và YAML — Kiểm chứng local (30/12/2026)
+
+### Phạm vi
+
+- Triển khai Shared UI Foundation theo Design System v0.4.
+- Bổ sung Main Layout, Auth Layout, Header, Sidebar và
+  các Thymeleaf Component dùng chung.
+- Kiểm chứng hiển thị giao diện và Dialog trên trình duyệt.
+- Chuyển application.properties sang application.yml.
+- Chuyển application-test.properties sang application-test.yml.
+- Chuẩn hóa quy tắc làm việc và tổ chức Test.
+- Không thay đổi Business Rules hoặc Method Contracts.
+
+### Kết quả Regression Test mới nhất
+
+- Môi trường: Spring Tool Suite, Java 25, MySQL 8.0.45.
+- Maven Goals: clean verify.
+- Maven Profile: mysql-it.
+- Unit Test: 14/14 PASS.
+- Integration Test: 17/17 PASS.
+- Tổng cộng: 31/31 PASS.
+- Failure: 0.
+- Error: 0.
+- Skipped: 0.
+- BUILD SUCCESS trong 19.348 giây.
+- Thời điểm: 14:16:35 ngày 30/12/2026 (UTC+7).
+
+### Trạng thái tích hợp
+
+- Đã kiểm chứng trên môi trường local.
+- Checkpoint đã kiểm chứng: 6a56a77748918b9e416176324d371f75bdbe6b60.
+- [CI Push - Run 52704105059](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52704105059): PASS.
+- [CI Pull Request - Run 52704147416](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/52704147416): PASS.
+- Mỗi lượt kiểm thử: 14 Unit Test + 17 Integration Test = 31/31 PASS.
+- Không có Failure, Error hoặc Skipped.
+- GitHub ghi nhận PR #22 ở trạng thái APPROVED tại checkpoint trên.
+- Cập nhật hướng dẫn cổng 8081 và bổ sung kiểm thử HTTP cho base.css.
+- Regression Test sau Review: 31/31 PASS (14 Unit Test + 17 Integration Test).
+- MySQL 8.0.45, database toolstore_test, READ_COMMITTED.
+- Không có Failure, Error hoặc Skipped.
+- BUILD SUCCESS trong 33.528 giây.
+- Hoàn thành lúc 20:41:19 ngày 30/12/2026 (UTC+7).
+- Đang chờ CI xác nhận commit xử lý góp ý.
+- Chưa merge vào develop.
+- Phạm vi kiểm chứng là Shared UI Foundation và Regression Test
+  của nền tảng, không phải nghiệm thu toàn bộ nghiệp vụ.

@@ -1,0 +1,8 @@
+<div xmlns:th="http://www.thymeleaf.org" class="ts-field" th:fragment="field(id, label, name, type, value, placeholder, error, required, disabled)">
+    <label class="ts-field__label" th:for="${id}" th:text="${label}"></label>
+    <input class="ts-input" th:id="${id}" th:name="${name}" th:type="${type}"
+           th:value="${type == 'password' ? null : value}" th:placeholder="${placeholder}"
+           th:required="${required}" th:disabled="${disabled}"
+           th:attr="aria-invalid=${error != null and !error.isEmpty()},aria-describedby=${error != null and !error.isEmpty() ? id + '-error' : null}">
+    <span th:if="${error != null and !error.isEmpty()}" class="ts-field__error" th:id="${id + '-error'}" th:text="${error}"></span>
+</div>

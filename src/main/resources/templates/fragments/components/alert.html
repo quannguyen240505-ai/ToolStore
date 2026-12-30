@@ -1,0 +1,3 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="alert(message, variant)" class="ts-alert"
+    th:classappend="${variant == 'success' ? 'ts-alert--success' : (variant == 'warning' ? 'ts-alert--warning' : (variant == 'danger' ? 'ts-alert--danger' : ''))}"
+    th:attr="role=${variant == 'danger' ? 'alert' : 'status'}" th:text="${message}"></div>

@@ -1,0 +1,8 @@
+<head xmlns:th="http://www.thymeleaf.org" th:fragment="head(title, preview)">
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="${title + ' — ToolStore'}">ToolStore</title>
+    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
+    <link rel="stylesheet" th:href="@{/css/app.css}">
+    <link th:if="${preview}" rel="stylesheet" th:href="@{/css/foundation.css}">
+</head>

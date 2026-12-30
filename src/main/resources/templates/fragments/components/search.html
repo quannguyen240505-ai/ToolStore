@@ -1,0 +1,4 @@
+<div xmlns:th="http://www.thymeleaf.org" class="ts-search" th:fragment="search(id, name, label, placeholder, value)">
+    <svg th:replace="~{fragments/components/icon :: icon('search')}"></svg>
+    <input class="ts-input" type="search" th:id="${id}" th:name="${name}" th:placeholder="${placeholder}" th:value="${value}" th:attr="aria-label=${label}">
+</div>

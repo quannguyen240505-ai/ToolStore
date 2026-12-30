@@ -1,0 +1,3 @@
+<span xmlns:th="http://www.thymeleaf.org" th:fragment="badge(label, variant)" class="ts-badge"
+    th:classappend="${variant == 'success' ? 'ts-badge--success' : (variant == 'warning' ? 'ts-badge--warning' : (variant == 'danger' ? 'ts-badge--danger' : ''))}"
+    th:text="${label}"></span>
