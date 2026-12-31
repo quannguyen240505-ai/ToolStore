@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.security;
 
 import java.util.Locale;
 import org.salespointframework.useraccount.UserAccountManagement;
@@ -9,6 +9,8 @@ import org.springframework.security.core.userdetails.UserDetailsService;
 import org.springframework.security.core.userdetails.UsernameNotFoundException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 
 @Service
 @Primary

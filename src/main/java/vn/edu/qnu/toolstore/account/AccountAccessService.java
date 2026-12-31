@@ -1,42 +1,30 @@
 package vn.edu.qnu.toolstore.account;
 
-import jakarta.servlet.http.HttpSession;
 import java.util.Arrays;
 import org.salespointframework.useraccount.Role;
 import org.salespointframework.useraccount.UserAccountManagement;
 import org.springframework.security.access.AccessDeniedException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
-import org.springframework.web.context.request.RequestContextHolder;
-import org.springframework.web.context.request.ServletRequestAttributes;
+import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.service.AccountSessionChecks;
 
 @Service
 public class AccountAccessService {
 
-    private final AccountProfileRepository profiles;
-    private final UserAccountManagement users;
+    private final AccountSessionChecks checks;
 
-    AccountAccessService(AccountProfileRepository profiles, UserAccountManagement users) {
-        this.profiles = profiles;
-        this.users = users;
+    AccountAccessService(AccountSessionChecks checks) {
+        this.checks = checks;
     }
 
     @Transactional(readOnly = true)
     public AccountContext requireAuthenticatedAccount() {
-        var session = currentSession();
-        var principal = currentPrincipal(session);
-        var profile = profiles.findById(principal.id()).orElse(null);
-        var account = users.get(principal.id()).orElse(null);
-        if (profile == null || account == null || !account.isEnabled()
-                || profile.securityVersion() != principal.securityVersion()
-                || AccountRoles.businessRole(account).filter(principal.role()::equals).isEmpty()) {
-            invalidate(session);
-            throw new InvalidAccountSession();
-        }
-        return new AccountContext(principal.id(), profile.fullName(), principal.role(), profile.securityVersion(),
-                profile.mustChangePassword(), sessionId(session));
+        var account = checks.requireAuthenticatedAccount();
+        var session = account.session();
+        return new AccountContext(session.accountId(), account.fullName(), session.role(), session.securityVersion(),
+                account.mustChangePassword(), account.sessionId());
     }
 
     @Transactional(readOnly = true)
@@ -67,83 +55,10 @@ public class AccountAccessService {
             if (!AccountRoles.STAFF.equals(ctx.role())) {
                 throw new AccessDeniedException("Accepted checkout requires STAFF");
             }
-            ctx.refreshFullName(lockAndVerify(ctx).fullName());
+            ctx.refreshFullName(checks.recheckAcceptedCheckout(ctx.id(), ctx.role(), ctx.securityVersion()));
             return;
         }
 
-        requireMatchingSession(ctx);
-        var profile = lockAndVerify(ctx);
-        requireMatchingSession(ctx);
-        if (profile.mustChangePassword()) {
-            throw new AccessDeniedException("Password change required");
-        }
-    }
-
-    AccountProfile lockForPasswordChange(AccountContext ctx) {
-        requireMatchingSession(ctx);
-        var profile = lockAndVerify(ctx);
-        requireMatchingSession(ctx);
-        return profile;
-    }
-
-    private AccountProfile lockAndVerify(AccountContext ctx) {
-        var profile = profiles.lockById(ctx.id()).orElse(null);
-        var account = users.get(ctx.id()).orElse(null);
-        if (profile == null || account == null || !account.isEnabled()
-                || profile.securityVersion() != ctx.securityVersion()
-                || AccountRoles.businessRole(account).filter(ctx.role()::equals).isEmpty()) {
-            if (ctx.sessionId() != null) {
-                invalidate(currentSession());
-                throw new InvalidAccountSession();
-            }
-            throw new AccessDeniedException("Accepted checkout account is no longer valid");
-        }
-        if (ctx.sessionId() == null && profile.mustChangePassword()) {
-            throw new AccessDeniedException("Accepted checkout requires a current password");
-        }
-        return profile;
-    }
-
-    private void requireMatchingSession(AccountContext ctx) {
-        var session = currentSession();
-        var principal = currentPrincipal(session);
-        if (!sessionId(session).equals(ctx.sessionId()) || !principal.id().equals(ctx.id())
-                || principal.securityVersion() != ctx.securityVersion() || !principal.role().equals(ctx.role())) {
-            throw new AccessDeniedException("Account context does not match the current session");
-        }
-    }
-
-    private static AccountPrincipal currentPrincipal(HttpSession session) {
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (session == null || authentication == null || !authentication.isAuthenticated()
-                || !(authentication.getPrincipal() instanceof AccountPrincipal principal)
-                || !SessionLifecycleService.isAuthenticatedSession(session)) {
-            throw new InvalidAccountSession();
-        }
-        return principal;
-    }
-
-    private static HttpSession currentSession() {
-        return RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes
-                ? attributes.getRequest().getSession(false) : null;
-    }
-
-    private static String sessionId(HttpSession session) {
-        try {
-            return session.getId();
-        } catch (IllegalStateException ex) {
-            throw new InvalidAccountSession();
-        }
-    }
-
-    private static void invalidate(HttpSession session) {
-        if (session != null) {
-            try {
-                session.invalidate();
-            } catch (IllegalStateException ex) {
-                // The container or another request already ended the session.
-            }
-        }
-        SecurityContextHolder.clearContext();
+        checks.recheckSessionForWrite(ctx.id(), ctx.role(), ctx.securityVersion(), ctx.sessionId());
     }
 }

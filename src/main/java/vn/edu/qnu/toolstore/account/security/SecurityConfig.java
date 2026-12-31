@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.security;
 
 import jakarta.servlet.DispatcherType;
 import org.springframework.beans.factory.annotation.Qualifier;
@@ -14,14 +14,16 @@ import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.LogoutFilter;
 import org.springframework.security.web.csrf.CsrfException;
+import vn.edu.qnu.toolstore.account.AccountAccessService;
+import vn.edu.qnu.toolstore.account.SessionLifecycleService;
 
 @Configuration(proxyBeanMethods = false)
-class SecurityConfig {
+public class SecurityConfig {
 
-    static final String LOGIN = "/login";
+    public static final String LOGIN = "/login";
     static final String LOGOUT = "/logout";
-    static final String PASSWORD = "/account/password";
-    static final String LOGIN_EXPIRED = LOGIN + "?expired";
+    public static final String PASSWORD = "/account/password";
+    public static final String LOGIN_EXPIRED = LOGIN + "?expired";
     private static final String[] PUBLIC_ASSETS = {"/css/**", "/webjars/bootstrap/5.3.8/**"};
 
     @Bean
@@ -80,7 +82,7 @@ class SecurityConfig {
                             redirects.sendRedirect(request, response, LOGIN + failure);
                         })
                         .successHandler((request, response, authentication) -> {
-                            sessions.track(request.getSession());
+                            AccountSession.track(request.getSession(), sessions);
                             // The session guard checks the current flag on the redirected request.
                             redirects.sendRedirect(request, response, "/");
                         })

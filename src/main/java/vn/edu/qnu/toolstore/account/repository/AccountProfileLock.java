@@ -1,7 +1,8 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.repository;
 
 import java.util.Optional;
 import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
+import vn.edu.qnu.toolstore.account.domain.AccountProfile;
 
 interface AccountProfileLock {
 

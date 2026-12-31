@@ -1,13 +1,14 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.security;
 
 import jakarta.servlet.FilterChain;
 import jakarta.servlet.ServletException;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.io.IOException;
-import org.springframework.security.core.context.SecurityContextHolder;
 import org.springframework.security.web.DefaultRedirectStrategy;
 import org.springframework.web.filter.OncePerRequestFilter;
+import vn.edu.qnu.toolstore.account.AccountAccessService;
+import vn.edu.qnu.toolstore.account.AccountContext;
 
 class SessionGuardFilter extends OncePerRequestFilter {
 
@@ -33,8 +34,7 @@ class SessionGuardFilter extends OncePerRequestFilter {
             return;
         }
 
-        var authentication = SecurityContextHolder.getContext().getAuthentication();
-        if (authentication != null && authentication.getPrincipal() instanceof AccountPrincipal) {
+        if (AccountSession.hasAccountPrincipal()) {
             AccountContext context;
             try {
                 context = access.requireAuthenticatedAccount();

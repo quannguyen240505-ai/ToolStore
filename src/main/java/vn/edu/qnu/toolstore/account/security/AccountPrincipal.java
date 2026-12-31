@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.security;
 
 import java.io.Serial;
 import java.util.Collection;
@@ -23,13 +23,22 @@ final class AccountPrincipal implements UserDetails, CredentialsContainer {
     private transient String credential;
 
     AccountPrincipal(UserAccountIdentifier id, Role role, long securityVersion, UserDetails delegate) {
+        this(id, role, securityVersion, delegate.getUsername(), delegate.isEnabled(), delegate.getAuthorities());
+        this.credential = delegate.getPassword();
+    }
+
+    private AccountPrincipal(UserAccountIdentifier id, Role role, long securityVersion, String username, boolean enabled,
+            Collection<? extends GrantedAuthority> authorities) {
         this.id = id;
         this.role = role;
         this.securityVersion = securityVersion;
-        this.username = delegate.getUsername();
-        this.enabled = delegate.isEnabled();
-        this.authorities = List.copyOf(delegate.getAuthorities());
-        this.credential = delegate.getPassword();
+        this.username = username;
+        this.enabled = enabled;
+        this.authorities = List.copyOf(authorities);
+    }
+
+    AccountPrincipal withSecurityVersion(long version) {
+        return new AccountPrincipal(id, role, version, username, enabled, authorities);
     }
 
     UserAccountIdentifier id() {

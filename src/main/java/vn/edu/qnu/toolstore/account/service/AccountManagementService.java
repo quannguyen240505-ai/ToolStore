@@ -1,29 +1,31 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.service;
 
 import org.salespointframework.useraccount.AuthenticationManagement;
 import org.salespointframework.useraccount.Password.UnencryptedPassword;
 import org.salespointframework.useraccount.UserAccountManagement;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.account.dto.PasswordCommand;
+import vn.edu.qnu.toolstore.account.security.InvalidAccountSession;
 
 @Service
-class AccountManagementService {
+public class AccountManagementService {
 
-    private final AccountAccessService access;
+    private final AccountSessionChecks checks;
     private final UserAccountManagement users;
     private final AuthenticationManagement authentication;
 
-    AccountManagementService(AccountAccessService access, UserAccountManagement users,
+    AccountManagementService(AccountSessionChecks checks, UserAccountManagement users,
             AuthenticationManagement authentication) {
-        this.access = access;
+        this.checks = checks;
         this.users = users;
         this.authentication = authentication;
     }
 
     @Transactional
     public void changeOwnPassword(PasswordCommand cmd) {
-        var context = access.requireAuthenticatedAccount();
-        var profile = access.lockForPasswordChange(context);
+        var current = checks.requireAuthenticatedAccount();
+        var profile = checks.lockForPasswordChange(current);
         if (cmd.current() == null || cmd.current().isBlank()) {
             throw new PasswordValidationException("current", "Vui lòng nhập mật khẩu hiện tại.");
         }
@@ -35,17 +37,21 @@ class AccountManagementService {
             throw new PasswordValidationException("confirmation", "Mật khẩu xác nhận chưa khớp.");
         }
 
-        var account = users.get(context.id()).orElseThrow(InvalidAccountSession::new);
+        var account = users.get(current.session().accountId()).orElseThrow(InvalidAccountSession::new);
         var existing = account.getPassword();
         if (!authentication.matches(UnencryptedPassword.of(cmd.current()), existing)) {
             throw new PasswordValidationException("current", "Không thể xác nhận mật khẩu hiện tại.");
         }
 
         var replacement = UnencryptedPassword.of(cmd.newPassword());
-        if (profile.mustChangePassword() && authentication.matches(replacement, existing)) {
+        boolean temporary = profile.mustChangePassword();
+        if (temporary && authentication.matches(replacement, existing)) {
             throw new PasswordValidationException("newPassword", "Hãy nhập mật khẩu thay thế khác.");
         }
         users.changePassword(account, replacement);
-        profile.completePasswordChange();
+        if (temporary) {
+            var version = profile.completeTemporaryPasswordChange();
+            current.session().refreshVersionAfterCommit(version);
+        }
     }
 }

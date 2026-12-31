@@ -93,6 +93,11 @@ nghiệp vụ. Phiên không hoạt động hết hạn sau 30 phút. Spring Sec
 session ID khi đăng nhập và yêu cầu CSRF cho các yêu cầu POST, gồm đăng xuất
 tại `/logout` và đổi mật khẩu cá nhân tại `/account/password`.
 Phiên dùng mật khẩu tạm chỉ cho đổi mật khẩu và đăng xuất.
+Khi đổi mật khẩu tạm, ACC lưu mật khẩu mới, gỡ yêu cầu đổi và tăng
+`securityVersion` trong cùng transaction dưới khóa tài khoản. Sau commit,
+phiên thực hiện thao tác được cập nhật version để tiếp tục. Các phiên mang
+version cũ phải đăng nhập lại. Nếu rollback, mật khẩu, cờ và hiệu lực phiên
+giữ nguyên. Đổi mật khẩu thông thường giữ nguyên version của các phiên.
 
 Issue #5 dùng hồ sơ kiểm thử để xác minh đăng nhập. Khởi tạo OWNER và quản trị
 tài khoản được theo dõi ở Issue #6. Các URL nghiệp vụ chưa triển khai vẫn bị

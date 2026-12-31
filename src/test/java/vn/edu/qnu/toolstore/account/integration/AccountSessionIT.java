@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.integration;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -11,7 +11,6 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
-import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
@@ -34,6 +33,7 @@ import org.springframework.context.event.EventListener;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.security.access.AccessDeniedException;
 import org.springframework.security.core.context.SecurityContextHolder;
+import org.springframework.security.core.userdetails.UserDetails;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -41,6 +41,13 @@ import org.springframework.transaction.support.TransactionTemplate;
 import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
+import vn.edu.qnu.toolstore.account.AccountAccessService;
+import vn.edu.qnu.toolstore.account.AccountContext;
+import vn.edu.qnu.toolstore.account.SessionEndedEvent;
+import vn.edu.qnu.toolstore.account.SessionLifecycleService;
+import vn.edu.qnu.toolstore.account.domain.AccountProfileFixtures;
+import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -157,6 +164,66 @@ class AccountSessionIT {
         assertEquals(403, browser.get("/account/password", "MANAGER", null).statusCode());
         assertRedirect("/login?error", new Browser().login(staff.getUsername(), PASSWORD));
         assertRedirect("/", new Browser().login(staff.getUsername(), "new-test-pass"));
+    }
+
+    @Test
+    void replacingTemporaryPasswordRefreshesOnlyChangingSessionAfterCommit() throws Exception {
+        var staff = register(AccountRoles.STAFF, true, true);
+        var first = new Browser();
+        var second = new Browser();
+        assertRedirect("/", first.login(staff.getUsername(), PASSWORD));
+        assertRedirect("/", second.login(staff.getUsername(), PASSWORD));
+        var firstSession = first.sessionId();
+        var secondSession = second.sessionId();
+        assertNotEquals(firstSession, secondSession);
+        assertRedirect("/account/password", first.get("/"));
+        assertRedirect("/account/password", second.get("/"));
+        assertEquals(403, second.get("/account/password", "STAFF", null).statusCode());
+
+        var form = passwordForm(PASSWORD, "new-test-pass", "new-test-pass");
+        // Make the profile update fail at flush, after Salespoint has written the new hash.
+        var fixtureId = UUID.fromString(staff.getId().toString());
+        jdbc.execute("""
+                ALTER TABLE account_profile ADD CONSTRAINT it_reject_fixture_version
+                CHECK (account_id <> '%s' OR security_version = 0)
+                """.formatted(fixtureId));
+        try {
+            var failed = first.submit("/account/password", form, csrf(first.get("/account/password")));
+            assertEquals(503, failed.statusCode());
+            var unchanged = profiles.findById(staff.getId()).orElseThrow();
+            assertTrue(unchanged.mustChangePassword());
+            assertEquals(0L, unchanged.securityVersion());
+            assertEquals(firstSession, first.sessionId());
+            assertEquals(secondSession, second.sessionId());
+            assertRedirect("/account/password", first.get("/"));
+            assertRedirect("/account/password", second.get("/"));
+            assertEquals(0, endedSessions.count(firstSession));
+            assertEquals(0, endedSessions.count(secondSession));
+            assertRedirect("/login?error", new Browser().login(staff.getUsername(), "new-test-pass"));
+        } finally {
+            jdbc.execute("ALTER TABLE account_profile DROP CHECK it_reject_fixture_version");
+        }
+
+        assertRedirect("/?passwordChanged", first.submit("/account/password", form, csrf(first.get("/account/password"))));
+        var updated = profiles.findById(staff.getId()).orElseThrow();
+        assertFalse(updated.mustChangePassword());
+        assertEquals(1L, updated.securityVersion());
+        assertEquals(firstSession, first.sessionId());
+        var firstAccess = first.get("/account/password", "STAFF", null);
+        assertEquals(200, firstAccess.statusCode());
+        assertEquals("true", firstAccess.headers().firstValue("X-Test-Credentials-Erased").orElseThrow());
+        assertRedirect("/login?expired", second.get("/account/password", "STAFF", null));
+        assertEquals(0, endedSessions.count(firstSession));
+        assertEquals(1, endedSessions.count(secondSession));
+        assertRedirect("/login?error", new Browser().login(staff.getUsername(), PASSWORD));
+        assertRedirect("/", second.login(staff.getUsername(), "new-test-pass"));
+
+        var ordinaryChange = passwordForm("new-test-pass", "ordinary-test-pass", "ordinary-test-pass");
+        assertRedirect("/?passwordChanged",
+                first.submit("/account/password", ordinaryChange, csrf(first.get("/account/password"))));
+        assertEquals(1L, profiles.findById(staff.getId()).orElseThrow().securityVersion());
+        assertEquals(200, first.get("/account/password", "STAFF", null).statusCode());
+        assertEquals(200, second.get("/account/password", "STAFF", null).statusCode());
     }
 
     @Test
@@ -285,11 +352,7 @@ class AccountSessionIT {
                     unique + "@fixture.test", role);
             fixtures.add(account.getId());
             if (withProfile) {
-                var profile = new AccountProfile(account, "Nhân viên kiểm thử", unique, Instant.now());
-                if (!temporary) {
-                    profile.completePasswordChange();
-                }
-                profiles.save(profile);
+                profiles.save(AccountProfileFixtures.profile(account, unique, temporary));
             }
             return account;
         });
@@ -400,7 +463,7 @@ class AccountSessionIT {
                         @Override
                         public boolean preHandle(HttpServletRequest request, HttpServletResponse response, Object handler)
                                 throws Exception {
-                            var principal = (AccountPrincipal) SecurityContextHolder.getContext()
+                            var principal = (UserDetails) SecurityContextHolder.getContext()
                                     .getAuthentication().getPrincipal();
                             var session = request.getSession(false);
                             response.setHeader("X-Test-Session-Interval", String.valueOf(session.getMaxInactiveInterval()));

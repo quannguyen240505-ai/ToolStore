@@ -211,3 +211,19 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Giao kèo T2 và sự kiện kết thúc phiên được kiểm chứng ở phía ACC. Việc
   lưu `acceptedSecurityVersion` và xử lý `endOpenForSession` phía SALE
   thuộc Issue #15.
+
+### Review PR #23 — Package ACC và phiên dùng mật khẩu tạm
+
+- Giữ đường dẫn package và chữ ký tích hợp của `AccountContext`,
+  `AccountAccessService`, `SessionLifecycleService` và `SessionEndedEvent`.
+  Chuyển các lớp triển khai và test sang package theo trách nhiệm.
+- Theo phương án đã duyệt cho UC-ACC-03, đổi mật khẩu tạm cập nhật hash,
+  cờ `mustChangePassword` và `securityVersion` trong cùng transaction dưới
+  khóa tài khoản. Chỉ phiên thực hiện đổi mật khẩu nhận version mới sau commit.
+- Ca mới đăng nhập hai phiên, ép MySQL từ chối ghi profile để kiểm tra
+  rollback, rồi đổi thành công để xác minh phiên A tiếp tục và phiên B phải
+  đăng nhập lại. Ca này cũng kiểm tra đổi mật khẩu thông thường giữ nguyên
+  version và hiệu lực của hai phiên.
+- Chạy `mvnw.cmd -Pmysql-it clean verify` với Java 25, MySQL 8.0.45 thật
+  và schema riêng `toolstore_test`. **BUILD SUCCESS, 44/44 PASS**, gồm
+  16 unit test và 28 integration test. 0 failure, 0 error, 0 skipped.

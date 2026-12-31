@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.repository;
 
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.LockModeType;
@@ -7,6 +7,7 @@ import org.salespointframework.useraccount.UserAccount;
 import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.account.domain.AccountProfile;
 
 class AccountProfileLockImpl implements AccountProfileLock {
 

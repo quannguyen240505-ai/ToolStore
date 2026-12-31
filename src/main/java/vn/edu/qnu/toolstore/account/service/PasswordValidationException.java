@@ -1,6 +1,6 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.service;
 
-class PasswordValidationException extends RuntimeException {
+public class PasswordValidationException extends RuntimeException {
 
     private final String field;
 
@@ -9,7 +9,7 @@ class PasswordValidationException extends RuntimeException {
         this.field = field;
     }
 
-    String field() {
+    public String field() {
         return field;
     }
 }

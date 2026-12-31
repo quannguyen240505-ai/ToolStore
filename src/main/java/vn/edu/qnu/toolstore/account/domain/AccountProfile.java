@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account;
+package vn.edu.qnu.toolstore.account.domain;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.EmbeddedId;
@@ -14,7 +14,7 @@ import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 
 @Entity
 @Table(name = "account_profile")
-class AccountProfile {
+public class AccountProfile {
 
     @EmbeddedId
     private UserAccountIdentifier accountId;
@@ -48,19 +48,25 @@ class AccountProfile {
         this.mustChangePassword = true;
     }
 
-    String fullName() {
+    public String fullName() {
         return fullName;
     }
 
-    boolean mustChangePassword() {
+    public boolean mustChangePassword() {
         return mustChangePassword;
     }
 
-    long securityVersion() {
+    public long securityVersion() {
         return securityVersion;
     }
 
-    void completePasswordChange() {
+    public void completePasswordChange() {
         mustChangePassword = false;
+    }
+
+    public long completeTemporaryPasswordChange() {
+        securityVersion = Math.incrementExact(securityVersion);
+        completePasswordChange();
+        return securityVersion;
     }
 }
