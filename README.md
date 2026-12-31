@@ -41,8 +41,8 @@ Trong PowerShell ở thư mục project:
 .\mvnw.cmd spring-boot:run
 ```
 
-Mở http://localhost:8081. Chỉ có trang kiểm tra nền tảng, không phải
-prototype nghiệp vụ. Port 8081 được chọn để tránh xung đột với Rental chạy
+Mở http://localhost:8081 để xem trang kiểm tra nền tảng hoặc vào
+http://localhost:8081/login để đăng nhập. Port 8081 được chọn để tránh xung đột với Rental chạy
 8080. Nếu cần, đặt `$env:TOOLSTORE_PORT = "8082"` trước khi chạy.
 Nếu PowerShell chặn script, kiểm tra nội dung rồi cho phép chỉ trong
 phiên hiện tại: `Set-ExecutionPolicy -Scope Process RemoteSigned`;
@@ -87,15 +87,16 @@ src/test/
 Mỗi phân hệ tổ chức lớp theo trách nhiệm controller/service/domain/repository/dto
 khi triển khai theo UML, không sinh model trùng từ đầu.
 Các package-info giữ chỗ; không chứa class nghiệp vụ.
-Không seed OWNER hoặc tạo tài khoản giả: ACC sẽ thực hiện đúng nghiệp vụ
-duy nhất một OWNER, mật khẩu tạm, vô hiệu phiên và phạm vi quyền.
+**Xác thực ACC:** đăng nhập bằng username qua Salespoint tại `/login`.
+Tài khoản đăng nhập cần có hồ sơ ACC, đang hoạt động và có đúng một vai trò
+nghiệp vụ. Phiên không hoạt động hết hạn sau 30 phút. Spring Security xoay
+session ID khi đăng nhập và yêu cầu CSRF cho các yêu cầu POST, gồm đăng xuất
+tại `/logout` và đổi mật khẩu cá nhân tại `/account/password`.
+Phiên dùng mật khẩu tạm chỉ cho đổi mật khẩu và đăng xuất.
 
-**Security foundation tạm:** chỉ GET/HEAD trang kiểm tra và CSS/Bootstrap
-được phép, mọi endpoint khác bị từ chối. CSRF không bị vô hiệu hóa.
-Salespoint cung cấp PasswordEncoder; không đăng ký thêm bean cạnh tranh.
-Timeout 30 phút. Chưa có cơ chế đăng nhập, session revocation, role hierarchy
-hay xác thực nghiệp vụ; Sáng hoàn thiện phần này theo ACC và thay chain tạm.
-Không mở toàn bộ endpoint bằng permitAll.
+Issue #5 dùng hồ sơ kiểm thử để xác minh đăng nhập. Khởi tạo OWNER và quản trị
+tài khoản được theo dõi ở Issue #6. Các URL nghiệp vụ chưa triển khai vẫn bị
+từ chối.
 
 **Shared configuration:** Clock dùng Asia/Ho_Chi_Minh; JVM khi chạy main
 cũng đặt giờ cửa hàng để phù hợp thời gian Salespoint. Điều này chỉ chuẩn bị
