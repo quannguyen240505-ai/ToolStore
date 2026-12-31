@@ -1,6 +1,6 @@
 <aside xmlns:th="http://www.thymeleaf.org" class="ts-sidebar" th:fragment="sidebar(role, active, links, preview, accountActions)">
     <div th:replace="~{fragments/layout/brand :: brand}"></div>
-    <nav class="ts-nav" aria-label="Điều hướng cửa hàng">
+    <nav th:if="${role != null and !role.isEmpty()}" class="ts-nav" aria-label="Điều hướng cửa hàng">
         <div class="ts-nav__group">CỬA HÀNG</div>
         <th:block th:if="${role == 'STAFF'}">
             <th:block th:replace="~{fragments/layout/nav-item :: item('cart','Bán hàng tại quầy',${active},${links},${preview})}"></th:block>
