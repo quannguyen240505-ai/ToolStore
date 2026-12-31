@@ -1,0 +1,56 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="table(rows,canManage,isAlert,keyword)">
+    <div class="ts-table-wrap">
+        <table class="ts-table ts-inventory__table">
+            <thead>
+            <tr>
+                <th scope="col">Mã SKU</th>
+                <th scope="col">Sản phẩm</th>
+                <th scope="col" class="text-end">Số lượng</th>
+                <th th:if="${canManage}" scope="col" class="text-end">Ngưỡng</th>
+                <th scope="col">Trạng thái tồn</th>
+                <th th:if="${canManage}" scope="col">Cập nhật</th>
+                <th th:if="${canManage}" scope="col">Thao tác</th>
+            </tr>
+            </thead>
+            <tbody>
+            <!-- Controller supplies only authorized rows. The view is not the authorization boundary. -->
+            <tr th:each="row, stat : ${rows}"
+                th:with="stock=${row.stock},detailId=${'stock-detail-' + stat.index}">
+                <td class="ts-inventory__sku" th:text="${stock.sku}"></td>
+                <td>
+                    <span th:text="${stock.name}"></span>
+                    <span th:if="${canManage and !row.active}" class="ts-inventory__inactive">Ngừng kinh doanh</span>
+                </td>
+                <td class="text-end">
+                    <strong class="ts-inventory__quantity"
+                            th:classappend="${!row.active ? '' : (stock.status.name() == 'OUT_OF_STOCK' ? 'ts-inventory__quantity--danger' : (stock.status.name() == 'LOW' ? 'ts-inventory__quantity--warning' : ''))}"
+                            th:text="${stock.quantity}"></strong>
+                </td>
+                <td th:if="${canManage}" class="text-end" th:text="${stock.threshold != null ? stock.threshold : '—'}"></td>
+                <td><span th:replace="~{inventory/fragments/stock-table :: status(${stock},${row.active})}"></span></td>
+                <td th:if="${canManage}" th:text="${stock.updatedAt != null ? #temporals.format(stock.updatedAt,'dd/MM/yyyy') : '—'}"></td>
+                <td th:if="${canManage}">
+                    <button type="button" class="ts-inventory__link" data-bs-toggle="modal"
+                            th:attr="data-bs-target=${'#' + detailId}">Chi tiết</button>
+                </td>
+            </tr>
+            <tr th:if="${#lists.isEmpty(rows)}">
+                <td th:colspan="${canManage ? 7 : 4}">
+                    <div th:replace="~{fragments/components/empty-state :: empty(${isAlert ? 'Không có sản phẩm cần cảnh báo.' : 'Không tìm thấy sản phẩm.'},${keyword != null and !keyword.isBlank() ? 'Thử mã hoặc tên sản phẩm khác.' : (isAlert ? 'Không có sản phẩm cần bổ sung hàng.' : 'Chưa có sản phẩm phù hợp.')})}"></div>
+                </td>
+            </tr>
+            </tbody>
+        </table>
+    </div>
+    <!-- Render dialogs outside the table/overflow container, and only for management roles. -->
+    <th:block th:if="${canManage}">
+        <th:block th:each="row, stat : ${rows}">
+            <th:block th:replace="~{inventory/fragments/stock-dialogs :: dialogs(${row},${stat.index})}"></th:block>
+        </th:block>
+    </th:block>
+</div>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="status(stock,active)"
+          th:with="statusName=${stock.status.name()}">
+    <span th:replace="~{fragments/components/badge :: badge(${statusName == 'OUT_OF_STOCK' ? 'Hết hàng' : (statusName == 'LOW' ? 'Tồn thấp' : 'Bình thường')},${!active ? 'neutral' : (statusName == 'OUT_OF_STOCK' ? 'danger' : (statusName == 'LOW' ? 'warning' : 'success'))})}"></span>
+</th:block>
