@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:replace="~{layouts/auth :: layout('Đăng nhập', ~{::content})}">
+<body>
+<section th:fragment="content">
+    <h2>Đăng nhập</h2>
+    <p class="ts-muted">Nhập tên đăng nhập và mật khẩu của bạn.</p>
+    <div th:if="${param.expired}" th:insert="~{fragments/components/alert :: alert('Phiên đã hết hiệu lực. Đăng nhập lại.', 'warning')}"></div>
+    <div th:if="${param.logout}" th:insert="~{fragments/components/alert :: alert('Đã đăng xuất thành công.', 'success')}"></div>
+    <div th:if="${param.error}" th:insert="~{fragments/components/alert :: alert('Thông tin đăng nhập không hợp lệ', 'danger')}"></div>
+    <div th:if="${param.unavailable}" th:insert="~{fragments/components/alert :: alert('Không thể đăng nhập lúc này. Thử lại.', 'danger')}"></div>
+    <form class="d-grid gap-3 mt-3" method="post" th:action="@{/login}">
+        <div th:replace="~{fragments/components/input :: field('username','Tên đăng nhập *','username','text',null,'Nhập username',${usernameError},true,false)}"></div>
+        <div th:replace="~{fragments/components/input :: field('password','Mật khẩu *','password','password',null,'Nhập mật khẩu',${passwordError},true,false)}"></div>
+        <button th:replace="~{fragments/components/button :: button('Đăng nhập','primary','submit',false)}"></button>
+    </form>
+    <p th:if="${param.error}" class="ts-caption mt-2">Nhập lại thông tin đăng nhập để tiếp tục.</p>
+</section>
+</body>
+</html>
