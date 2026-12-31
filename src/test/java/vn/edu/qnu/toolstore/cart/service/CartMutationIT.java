@@ -106,6 +106,44 @@ class CartMutationIT {
         assertCommittedOnce(request);
     }
 
+    @Test
+    void overflowOfCurrentCartTotalRollsBackLineVersionAndReceipt() {
+        var projection = new CartProjection();
+        var earlier = new CartCommand(UUID.randomUUID(), 0, ADD, product.getId(), 1);
+        var nextProduct = new Product("Kìm fixture", Money.of(70000, "VND"));
+        var next = new CartCommand(UUID.randomUUID(), 1, ADD, nextProduct.getId(), 1);
+
+        tx.executeWithoutResult(status -> {
+            var cart = carts.lockByOwner(owner).orElseThrow();
+            assertFalse(mutations.replayOrValidateVersion(cart, earlier));
+            mutations.applyQuantity(cart, earlier, product, "SKU-IT", Long.MAX_VALUE, true, 10);
+        });
+
+        // Mô phỏng boundary MC-CART-02/03: từng dòng hợp lệ nhưng tổng mới bị tràn.
+        // Inspect phải nằm trong transaction ghi, kể cả khi INSERT/UPDATE đã flush.
+        assertThrows(ArithmeticException.class, () -> tx.executeWithoutResult(status -> {
+            var cart = carts.lockByOwner(owner).orElseThrow();
+            assertFalse(mutations.replayOrValidateVersion(cart, next));
+            mutations.applyQuantity(cart, next, nextProduct, "SKU-IT-2", 1, true, 10);
+            entityManager.flush();
+            var current = cart.lines().stream()
+                    .map(line -> projection.inspectLine(line, line.getSku(), "Sản phẩm fixture",
+                            line.getLastSeenUnitPriceVnd(), true, 10))
+                    .toList();
+            projection.totalVnd(current);
+        }));
+
+        tx.executeWithoutResult(status -> {
+            var cart = carts.findById(cartId).orElseThrow();
+            assertEquals(1, cart.getVersion());
+            assertEquals(1, cart.lines().size());
+            assertEquals(product.getId(), cart.lines().getFirst().getProductId());
+            assertEquals(Long.MAX_VALUE, cart.lines().getFirst().getLastSeenUnitPriceVnd());
+            assertTrue(carts.findReceipt(cartId, earlier.requestId()).isPresent());
+            assertTrue(carts.findReceipt(cartId, next.requestId()).isEmpty());
+        });
+    }
+
     private String race(CartCommand first, CartCommand second) throws Exception {
         // Hai transaction độc lập trên cùng giỏ đã được provisioning.
         // Chỉ kiểm khóa CART, chưa kiểm phối hợp khóa ACC/PRD/SALE/INV.

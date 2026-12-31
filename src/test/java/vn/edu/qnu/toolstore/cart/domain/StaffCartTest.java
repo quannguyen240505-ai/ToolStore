@@ -108,6 +108,19 @@ class StaffCartTest {
         assertThrows(NullPointerException.class, () -> new CartLine(null, "SKU", 1, 1000));
     }
 
+    @Test
+    void overflowingSavedLineDoesNotChangeCartOrVersion() {
+        var cart = new StaffCart(owner());
+        cart.put(line(HAMMER, 2));
+        var before = cart.lines();
+        assertThrows(ArithmeticException.class, () ->
+                cart.put(new CartLine(HAMMER, "SKU", 2, Long.MAX_VALUE)));
+        assertEquals(before, cart.lines());
+        assertEquals(1, cart.getVersion());
+        assertEquals(Long.MAX_VALUE, new CartLine(DRILL, "SKU", 1, Long.MAX_VALUE)
+                .getLastSeenUnitPriceVnd());
+    }
+
     private static UserAccountIdentifier owner() {
         return UserAccountIdentifier.of(UUID.randomUUID().toString());
     }

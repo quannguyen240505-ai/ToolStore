@@ -99,6 +99,8 @@ final class CartMutation {
 
     private void persist(StaffCart cart, CartCommand command) {
         // Cùng transaction: không catch lỗi lưu hay ghi receipt ở transaction riêng.
+        // CartService phải inspect lại toàn bộ giỏ và tính tổng từ giá hiện hành
+        // trước commit. Lỗi truy xuất hoặc tràn tổng phải rollback cả giỏ và receipt.
         carts.save(cart);
         carts.saveReceipt(new CartMutationReceipt(cart.getCartId(), command.requestId(),
                 command.commandHash(), cart.getVersion()));

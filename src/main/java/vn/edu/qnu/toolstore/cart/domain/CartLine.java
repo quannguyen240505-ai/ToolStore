@@ -32,6 +32,8 @@ public class CartLine {
         if (sku == null || sku.isBlank() || quantity <= 0 || lastSeenUnitPriceVnd <= 0) {
             throw new IllegalArgumentException("Dòng giỏ hàng không hợp lệ");
         }
+        // Dòng đã lưu phải có thành tiền biểu diễn được bằng long VND.
+        Math.multiplyExact((long) quantity, lastSeenUnitPriceVnd);
         this.sku = sku;
         this.quantity = quantity;
         this.lastSeenUnitPriceVnd = lastSeenUnitPriceVnd;
