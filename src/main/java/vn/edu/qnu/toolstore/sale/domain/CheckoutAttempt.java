@@ -172,6 +172,16 @@ public class CheckoutAttempt {
         state = CheckoutState.PROCESSING;
     }
 
+    /** MC-SALE-08: kiểm lại các bất biến của T1 dưới khóa lượt ở T2. */
+    public void verifyAcceptedForFinalization(long currentCartVersion, long securityVersion) {
+        requireState(CheckoutState.PROCESSING);
+        if (acceptedSecurityVersion == null || acceptedSecurityVersion != securityVersion
+                || confirmedCartVersion != currentCartVersion || payment == null
+                || selectedMethod != payment.getMethod() || !payment.matchesTotal(totalVnd)) {
+            throw new IllegalStateException("Lượt đã tiếp nhận không khớp dữ liệu ghi nhận");
+        }
+    }
+
     /** Callback hết phiên chỉ được gọi cho OPEN sau khi đọc lại state dưới khóa. */
     public void end() {
         requireState(CheckoutState.OPEN);

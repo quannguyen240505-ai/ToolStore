@@ -195,6 +195,21 @@ class CheckoutAttemptTest {
     }
 
     @Test
+    void t2GuardRequiresProcessingAndExactAcceptedVersions() {
+        var attempt = processing();
+        var payment = attempt.getPayment();
+        assertDoesNotThrow(() -> attempt.verifyAcceptedForFinalization(3, 7));
+        assertThrows(IllegalStateException.class, () -> attempt.verifyAcceptedForFinalization(4, 7));
+        assertThrows(IllegalStateException.class, () -> attempt.verifyAcceptedForFinalization(3, 8));
+        assertThrows(IllegalStateException.class, () -> open().verifyAcceptedForFinalization(3, 7));
+        assertEquals(CheckoutState.PROCESSING, attempt.getState());
+        assertSame(payment, attempt.getPayment());
+        assertNull(attempt.getResult());
+        attempt.complete(SaleResult.completed(attempt.getAttemptId(), OrderIdentifier.of("order-1"), "DH-ABCD1234"));
+        assertThrows(IllegalStateException.class, () -> attempt.verifyAcceptedForFinalization(3, 7));
+    }
+
+    @Test
     void completionRequiresProcessingAndMatchingAttempt() {
         var attempt = open();
         var order = OrderIdentifier.of("order-1");
