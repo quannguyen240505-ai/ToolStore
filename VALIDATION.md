@@ -173,3 +173,57 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Chưa merge vào develop.
 - Phạm vi kiểm chứng là Shared UI Foundation và Regression Test
   của nền tảng, không phải nghiệm thu toàn bộ nghiệp vụ.
+
+## Issue #5 — Xác thực và quản lý phiên ACC (31/12/2026)
+
+- Nhánh `feat/acc-auth-session` bắt đầu tại `e8e70aa06f8bfbf436a35e77558d02b40aee455d`.
+- Chạy `mvnw.cmd -Pmysql-it clean verify` với Java Temurin 25.0.2 và Maven 3.9.16.
+  Máy chủ MySQL Community 8.0.45 chạy riêng tại localhost:33306 với schema
+  `toolstore_test`, tài khoản test riêng và isolation READ_COMMITTED.
+- Lượt triển khai ban đầu **BUILD SUCCESS, 40/40 PASS, 0 failure, 0 error, 0 skipped**.
+  Surefire chạy 16 unit test. Failsafe chạy 7 ca ACC trên HTTP/MySQL thật và
+  17 ca regression Foundation/Domain Mapping.
+- Các ca ACC xác minh username không phân biệt hoa thường, lỗi đăng nhập, CSRF,
+  xoay session ID, xóa credential, OWNER kế thừa MANAGER, giới hạn mật khẩu
+  tạm, đổi mật khẩu, đăng xuất, thu hồi phiên theo version và sự kiện kết
+  thúc phiên ngoài transaction. Ca T2 xác minh khóa tài khoản, đọc lại họ
+  tên và từ chối khi trạng thái, role hoặc version không hợp lệ.
+- Xác minh cấu hình timeout 1.800 giây. Ca hết hạn dùng timeout 1 giây trong
+  phiên test để quan sát Tomcat thực sự vô hiệu phiên và từ chối cookie cũ.
+- Đối chiếu UI với source plugin Completion/Rearrange ACC/PRD v0.4 và xác
+  minh HTML render qua HTTP. Chưa đối chiếu hình ảnh trực tiếp trên Figma
+  do giới hạn lượt đọc MCP.
+- Báo cáo nằm trong `target/surefire-reports`, `target/failsafe-reports`
+  và `target/site/jacoco/index.html`.
+
+### Final pre-commit review
+
+- Giữ toàn bộ 40 ca ban đầu. Bổ sung 3 ca HTTP cho đăng nhập theo đúng
+  username đã chuẩn hóa, đăng xuất khi hồ sơ ACC không còn và thay thuộc tính
+  theo dõi trong một phiên vẫn hợp lệ.
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` trên MySQL 8.0.45 với schema
+  riêng `toolstore_test`. **BUILD SUCCESS, 43/43 PASS**, gồm 16 unit test và
+  27 integration test. 0 failure, 0 error, 0 skipped.
+- JaCoCo package ACC ghi nhận 313/341 dòng và 127/174 nhánh được chạy.
+- Kiểm tra whitespace với baseline và các file mới đều đạt. Secret scan
+  theo mẫu trên 30 file còn tồn tại ghi nhận hai khớp giả, gồm đường dẫn
+  đổi mật khẩu và mật khẩu fixture của integration test.
+- Giao kèo T2 và sự kiện kết thúc phiên được kiểm chứng ở phía ACC. Việc
+  lưu `acceptedSecurityVersion` và xử lý `endOpenForSession` phía SALE
+  thuộc Issue #15.
+
+### Review PR #23 — Package ACC và phiên dùng mật khẩu tạm
+
+- Giữ đường dẫn package và chữ ký tích hợp của `AccountContext`,
+  `AccountAccessService`, `SessionLifecycleService` và `SessionEndedEvent`.
+  Chuyển các lớp triển khai và test sang package theo trách nhiệm.
+- Theo phương án đã duyệt cho UC-ACC-03, đổi mật khẩu tạm cập nhật hash,
+  cờ `mustChangePassword` và `securityVersion` trong cùng transaction dưới
+  khóa tài khoản. Chỉ phiên thực hiện đổi mật khẩu nhận version mới sau commit.
+- Ca mới đăng nhập hai phiên, ép MySQL từ chối ghi profile để kiểm tra
+  rollback, rồi đổi thành công để xác minh phiên A tiếp tục và phiên B phải
+  đăng nhập lại. Ca này cũng kiểm tra đổi mật khẩu thông thường giữ nguyên
+  version và hiệu lực của hai phiên.
+- Chạy `mvnw.cmd -Pmysql-it clean verify` với Java 25, MySQL 8.0.45 thật
+  và schema riêng `toolstore_test`. **BUILD SUCCESS, 44/44 PASS**, gồm
+  16 unit test và 28 integration test. 0 failure, 0 error, 0 skipped.

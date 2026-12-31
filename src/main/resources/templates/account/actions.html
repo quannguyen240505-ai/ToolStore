@@ -1,0 +1,13 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="actions(passwordPage)">
+    <span th:if="${passwordPage}" class="ts-nav__item" aria-current="page">
+        <svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg><span>Đổi mật khẩu</span>
+    </span>
+    <a th:unless="${passwordPage}" class="ts-nav__item" th:href="@{/account/password}">
+        <svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg><span>Đổi mật khẩu</span>
+    </a>
+    <form id="logout-form" method="post" th:action="@{/logout}">
+        <button class="ts-nav__item w-100" type="submit">
+            <svg th:replace="~{fragments/components/icon :: icon('logout')}"></svg><span>Đăng xuất</span>
+        </button>
+    </form>
+</th:block>
