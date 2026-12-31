@@ -19,9 +19,10 @@ Baseline develop `aa3d07666393d482c71c2d2da918ec0a59dedb1f`. Nhánh `feat/acc-ac
 | Khởi tạo OWNER | ACC-03/06/12, §3.4 | Duy nhất một OWNER, tạo an toàn | Khởi tạo từ cấu hình, chạy lại không tạo thêm OWNER, dữ liệu và hash nhất quán |
 | Tích hợp | ODD v0.3 §3.3–3.4, Issue #15 | Giữ `recheckForWrite(ctx): void` và giao kèo ACC/SALE | 44 ca regression Issue #5, kiểm tra sự kiện sau khi phiên đã bị vô hiệu và ngoài transaction ACC |
 
-## Quy tắc đang áp dụng và trạng thái nghiệm thu
+## Quy tắc đã thống nhất và ghi chú review
 
-- **Chuẩn hóa Email/SĐT (chờ Quân nghiệm thu chính thức):** Email được loại khoảng trắng hai đầu và chuyển chữ thường bằng `Locale.ROOT`. Số điện thoại Việt Nam lưu 10 chữ số bắt đầu bằng `0`, đầu `+84` được chuẩn hóa về `0`. Áp dụng thống nhất khi tạo, sửa tài khoản và khởi tạo OWNER.
-- **Sửa tối thiểu Shared UI `nav-item.html` (chờ Quân xác nhận trong PR):** Đổi hai biểu thức `links[key]` thành `links.get(key)` để tra cứu động khóa menu từ bản đồ `links` mà không thay đổi cấu trúc/CSS Shared UI.
+- **Chuẩn hóa Email/SĐT (Quân đã xác nhận đồng ý):** Email được loại khoảng trắng hai đầu và chuyển chữ thường bằng `Locale.ROOT`. Số điện thoại Việt Nam lưu 10 chữ số bắt đầu bằng `0`, đầu `+84` được chuẩn hóa về `0`. Áp dụng thống nhất khi tạo, sửa tài khoản và khởi tạo OWNER.
+- **Sửa tối thiểu Shared UI `nav-item.html` (Quân đã xác nhận đồng ý):** Đổi hai biểu thức `links[key]` thành `links.get(key)` để tra cứu động khóa menu từ bản đồ `links`, giữ nguyên cấu trúc giao diện và kiểm tra quyền hiện tại.
+- **Xử lý lỗi truy vấn sau commit trong `showCredential()`:** Nếu tạo tài khoản hoặc đặt lại mật khẩu đã commit nhưng truy vấn nạp lại danh sách thất bại, controller vẫn trả HTTP `200` cùng `Cache-Control: no-store` qua `admin-credential-fallback.html` để xác nhận thao tác đã thành công và bàn giao mật khẩu tạm một lần, tránh hiển thị lỗi 503 gây hiểu nhầm.
 - **Đối chiếu UI:** Đối chiếu source plugin Completion/Rearrange v0.4 (chưa xác minh trực tiếp canvas Figma vì giới hạn lượt đọc MCP).
 - **Khởi tạo OWNER:** Chỉ nhận cấu hình khởi động (`TOOLSTORE_OWNER_*`). Môi trường đang chạy có thể bỏ cấu hình sau khi đã khởi tạo.

@@ -75,7 +75,7 @@ class AccountAdminController {
         try {
             var credential = accounts.create(new CreateAccountCommand(fields.get("username"), fields.get("fullName"),
                     fields.get("email"), fields.get("phone"), role(fields.get("role"))));
-            return showCredential(credential, "Tạo tài khoản thành công", model, response);
+            return showCredential(credential, "Tạo tài khoản thành công", true, model, response);
         } catch (AccountValidationException ex) {
             return invalidForm(ex, "create", null, fields, model, response);
         }
@@ -107,7 +107,7 @@ class AccountAdminController {
                 case "reset" -> {
                     requireFields(fields);
                     return showCredential(accounts.resetPassword(accountId), "Đặt lại mật khẩu thành công",
-                            model, response);
+                            false, model, response);
                 }
                 default -> throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
@@ -148,15 +148,20 @@ class AccountAdminController {
         return rows;
     }
 
-    private String showCredential(TemporaryCredential credential, String title, Model model,
+    private String showCredential(TemporaryCredential credential, String title, boolean created, Model model,
             HttpServletResponse response) {
         response.setHeader(HttpHeaders.CACHE_CONTROL, "no-store");
-        var rows = prepare(model);
-        model.addAttribute("target", findTarget(rows, credential.accountId().toString()));
         model.addAttribute("credential", credential);
-        model.addAttribute("dialog", "credential");
         model.addAttribute("credentialTitle", title);
-        return TEMPLATE;
+        try {
+            var rows = prepare(model);
+            model.addAttribute("target", findTarget(rows, credential.accountId().toString()));
+            model.addAttribute("dialog", "credential");
+            return TEMPLATE;
+        } catch (DataAccessException | TransactionException | ResponseStatusException exception) {
+            model.addAttribute("created", created);
+            return "account/admin-credential-fallback";
+        }
     }
 
     private String invalidForm(AccountValidationException exception, String dialog, String id,

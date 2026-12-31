@@ -348,6 +348,40 @@ class AccountAdministrationIT {
         }
     }
 
+    @Test
+    void showsCommittedCredentialWhenPostCommitListReloadFails() throws Exception {
+        var target = register(AccountRoles.STAFF, false, true);
+        var broken = register(AccountRoles.STAFF, false, true);
+        try (var owner = owner(); var createdUser = new Browser(); var targetUser = new Browser()) {
+            assertRedirect("/", targetUser.login(target.getUsername(), FIXTURE_PASSWORD));
+            var createForm = owner.get("/account?dialog=create");
+            var resetForm = owner.get("/account/" + target.getId() + "/reset");
+
+            // Break listManagedAccounts() reload after commit without affecting the write transaction itself.
+            jdbc.update("DELETE FROM account_profile WHERE account_id = ?", broken.getId().toString());
+
+            var createResponse = owner.post("/account",
+                    createFields("acc-post-commit", "post-commit@example.test", "0954060081"), createForm);
+            var createdSecret = credential(createResponse);
+            assertTrue(createResponse.body().contains("Tạo tài khoản thành công"));
+            assertTrue(createResponse.body().contains("Không thể tải lại danh sách tài khoản lúc này."));
+            assertFalse(createResponse.body().contains("Không thể hoàn tất thao tác"));
+            var createdAccount = users.findByUsername("acc-post-commit").orElseThrow();
+            fixtures.add(createdAccount.getId());
+            assertRedirect("/", createdUser.login("acc-post-commit", createdSecret));
+            assertRedirect("/account/password", createdUser.get("/"));
+
+            var resetResponse = owner.post("/account/" + target.getId() + "/reset", Map.of(), resetForm);
+            var resetSecret = credential(resetResponse);
+            assertTrue(resetResponse.body().contains("Đặt lại mật khẩu thành công"));
+            assertTrue(resetResponse.body().contains("Không thể tải lại danh sách tài khoản lúc này."));
+            assertFalse(resetResponse.body().contains("Không thể hoàn tất thao tác"));
+            assertRedirect("/login?expired", targetUser.get("/account/password"));
+            assertRedirect("/", targetUser.login(target.getUsername(), resetSecret));
+            assertRedirect("/account/password", targetUser.get("/"));
+        }
+    }
+
     private UserAccount register(Role role, boolean temporary, boolean enabled) {
         var username = "acc-admin-" + UUID.randomUUID();
         return transactions.execute(status -> {
