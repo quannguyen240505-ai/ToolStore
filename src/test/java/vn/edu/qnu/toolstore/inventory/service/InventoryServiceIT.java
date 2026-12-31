@@ -103,12 +103,39 @@ class InventoryServiceIT {
     }
 
     @Test
+    @Transactional
+    void receivesStockAndExposesActualAvailability() {
+        var product = createProduct();
+        var id = product.getId();
+        service.initializeStock(product);
+        var oldTime = LocalDateTime.of(2000, 1, 1, 0, 0);
+        metadata.findById(id).orElseThrow().markUpdated(oldTime);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertFalse(service.hasStock(id, 1));
+        service.lockForReceipt(List.of(id));
+        assertNotNull(service.receive(id, 6));
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(6, quantity(id));
+        assertTrue(service.hasStock(id, 6));
+        assertFalse(service.hasStock(id, 7));
+        assertEquals(5, metadata.findById(id).orElseThrow().getThreshold());
+        assertTrue(metadata.findById(id).orElseThrow().getUpdatedAt().isAfter(oldTime));
+        assertThrows(IllegalArgumentException.class, () -> service.hasStock(id, 0));
+    }
+
+    @Test
     void writeParticipantsRequireExistingTransaction() {
         var product = new Product("INV fixture", Money.of(10000, "VND"));
         var pid = product.getId();
         assertThrows(IllegalTransactionStateException.class, () -> service.initializeStock(product));
         assertThrows(IllegalTransactionStateException.class, () -> service.lockForSale(List.of(pid)));
         assertThrows(IllegalTransactionStateException.class, () -> service.recordStockChange(pid));
+        assertThrows(IllegalTransactionStateException.class, () -> service.lockForReceipt(List.of(pid)));
+        assertThrows(IllegalTransactionStateException.class, () -> service.receive(pid, 1));
     }
 
     private Product createProduct() {

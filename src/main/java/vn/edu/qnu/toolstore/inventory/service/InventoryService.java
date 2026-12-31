@@ -19,11 +19,12 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import vn.edu.qnu.toolstore.inventory.domain.InventoryMetadata;
+import vn.edu.qnu.toolstore.inventory.domain.StockChange;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryLockRepository;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 
 /**
- * Transaction participants for PRD and SALE.
+ * Transaction participants and internal stock queries for PRD, CART and SALE.
  * Callers own authorization and the preceding account/product locks.
  * User-facing inventory queries and threshold changes require ACC/PRD integration.
  */
@@ -34,14 +35,16 @@ public class InventoryService {
     private final InventoryMetadataRepository metadata;
     private final InventoryLockRepository inventoryLocks;
     private final Clock clock;
+    private final InventoryStockReader stockReader;
 
     public InventoryService(UniqueInventory<UniqueInventoryItem> inventory,
             InventoryMetadataRepository metadata, InventoryLockRepository inventoryLocks,
-            @Qualifier("toolStoreClock") Clock clock) {
+            @Qualifier("toolStoreClock") Clock clock, InventoryStockReader stockReader) {
         this.inventory = inventory;
         this.metadata = metadata;
         this.inventoryLocks = inventoryLocks;
         this.clock = clock;
+        this.stockReader = stockReader;
     }
 
     /**
@@ -75,6 +78,50 @@ public class InventoryService {
             available.put(pid, InventoryStockReader.checkedQuantity(item.getQuantity().getAmount()));
         }
         return Collections.unmodifiableMap(available);
+    }
+
+    /**
+     * Internal availability query. The caller checks product status and authorization.
+     * SALE must recheck the stock under lock before recording a sale.
+     */
+    @Transactional(readOnly = true)
+    public boolean hasStock(ProductIdentifier pid, int quantity) {
+        return stockReader.hasStock(pid, quantity);
+    }
+
+    /**
+     * Receipt confirmation has locked the account, receipt and all products.
+     * Lock every inventory item first, then every metadata row in the same order.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    void lockForReceipt(List<ProductIdentifier> ids) {
+        var available = lockForSale(ids);
+        for (var pid : available.keySet()) {
+            metadata.lockById(pid).orElseThrow(
+                    () -> new IllegalStateException("Missing inventory metadata: " + pid));
+        }
+    }
+
+    /**
+     * Called only after lockForReceipt in the same confirmation transaction.
+     * The caller is responsible for the preceding account, receipt and product locks.
+     */
+    @Transactional(propagation = Propagation.MANDATORY)
+    StockChange receive(ProductIdentifier pid, int quantity) {
+        Objects.requireNonNull(pid, "product identifier");
+        if (quantity <= 0) {
+            throw new IllegalArgumentException("Received quantity must be positive");
+        }
+        var item = inventory.findByProductIdentifier(pid).orElseThrow(
+                () -> new IllegalStateException("Missing inventory item: " + pid));
+        var details = metadata.findById(pid).orElseThrow(
+                () -> new IllegalStateException("Missing inventory metadata: " + pid));
+
+        int before = InventoryStockReader.checkedQuantity(item.getQuantity().getAmount());
+        int after = Math.addExact(before, quantity);
+        inventory.save(item.increaseQuantity(Quantity.of(quantity)));
+        details.markUpdated(LocalDateTime.now(clock));
+        return new StockChange(before, after);
     }
 
     /**
