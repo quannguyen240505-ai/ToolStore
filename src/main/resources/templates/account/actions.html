@@ -6,7 +6,7 @@
         <svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg><span>Đổi mật khẩu</span>
     </a>
     <form id="logout-form" method="post" th:action="@{/logout}">
-        <button class="ts-nav__item w-100" type="submit">
+        <button class="ts-nav__item w-100 bg-transparent border-0 text-start" type="submit">
             <svg th:replace="~{fragments/components/icon :: icon('logout')}"></svg><span>Đăng xuất</span>
         </button>
     </form>

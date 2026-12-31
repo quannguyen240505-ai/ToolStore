@@ -1,0 +1,101 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialog">
+    <div class="modal d-block ts-modal" tabindex="-1" role="dialog" aria-modal="true" aria-labelledby="account-dialog-title">
+        <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable"
+             th:classappend="${dialog == 'create' or dialog == 'edit' ? 'modal-lg' : ''}">
+            <div class="modal-content">
+                <div class="modal-header">
+                    <h2 class="modal-title" id="account-dialog-title" tabindex="-1" autofocus
+                        th:switch="${dialog}">
+                        <th:block th:case="'create'">Tạo tài khoản nội bộ</th:block>
+                        <th:block th:case="'edit'">Chỉnh sửa thông tin tài khoản</th:block>
+                        <th:block th:case="'role'">Đổi vai trò tài khoản</th:block>
+                        <th:block th:case="'lock'">Khóa tài khoản</th:block>
+                        <th:block th:case="'unlock'">Mở khóa tài khoản</th:block>
+                        <th:block th:case="'reset'">Đặt lại mật khẩu tài khoản</th:block>
+                        <th:block th:case="'credential'" th:text="${credentialTitle}"></th:block>
+                        <th:block th:case="*">Quản lý tài khoản</th:block>
+                    </h2>
+                    <a th:href="@{/account}" class="btn-close" aria-label="Đóng"></a>
+                </div>
+                <div class="modal-body">
+                    <p th:if="${target}" th:text="|${target.username} · ${target.fullName}|"></p>
+                    <div th:switch="${dialog}">
+                        <div th:case="'manage'" class="d-grid gap-3">
+                            <span th:replace="~{fragments/components/badge :: badge(${target.enabled ? 'Hoạt động' : 'Đã khóa'}, ${target.enabled ? 'success' : 'danger'})}"></span>
+                            <div class="row row-cols-1 row-cols-sm-2 g-2">
+                                <div><a class="ts-button ts-button--secondary w-100" th:href="@{/account/{id}/edit(id=${target.id})}">Chỉnh sửa thông tin</a></div>
+                                <div><a class="ts-button ts-button--secondary w-100" th:href="@{/account/{id}/role(id=${target.id})}">Đổi vai trò</a></div>
+                                <div><a class="ts-button w-100" th:classappend="${target.enabled ? 'ts-button--danger' : 'ts-button--primary'}"
+                                        th:href="@{/account/{id}/{action}(id=${target.id},action=${target.enabled ? 'lock' : 'unlock'})}"
+                                        th:text="${target.enabled ? 'Khóa tài khoản' : 'Mở khóa'}"></a></div>
+                                <div><a class="ts-button ts-button--secondary w-100" th:href="@{/account/{id}/reset(id=${target.id})}">Đặt lại mật khẩu</a></div>
+                            </div>
+                        </div>
+                        <div th:case="'credential'" class="d-grid gap-3">
+                            <div th:replace="~{fragments/components/alert :: alert(${target.enabled ? 'Đã cấp mật khẩu tạm. Cần đổi khi đăng nhập.' : 'Mật khẩu đã đặt lại. Tài khoản vẫn bị khóa.'}, 'success')}"></div>
+                            <div class="ts-field">
+                                <label class="ts-field__label" for="temporary-credential">Mật khẩu tạm</label>
+                                <input id="temporary-credential" class="ts-input" type="text" readonly
+                                       autocomplete="off" th:value="${credential.temporaryPassword}">
+                            </div>
+                            <p class="ts-muted">Bàn giao mật khẩu tạm an toàn. Mật khẩu chỉ hiển thị trong phản hồi này.</p>
+                            <a class="ts-button ts-button--primary justify-self-end" th:href="@{/account}">Đã bàn giao</a>
+                        </div>
+                        <form th:case="*" method="post" class="d-grid gap-3"
+                              th:action="${dialog == 'create'} ? @{/account} : @{/account/{id}/{action}(id=${target.id},action=${dialog})}">
+                            <th:block th:if="${dialog == 'create' or dialog == 'edit'}"
+                                      th:insert="~{account/admin-dialog :: contactFields}"></th:block>
+                            <th:block th:if="${dialog == 'create' or dialog == 'role'}"
+                                      th:insert="~{account/admin-dialog :: roleField}"></th:block>
+                            <p th:if="${dialog == 'role'}" class="ts-muted">
+                                Phiên đăng nhập cũ sẽ bị vô hiệu. Trạng thái khóa được giữ nguyên.
+                            </p>
+                            <p th:if="${dialog == 'lock'}">Tài khoản sẽ mất quyền đăng nhập và các phiên hiện tại bị vô hiệu.</p>
+                            <p th:if="${dialog == 'unlock'}">Tài khoản trở lại hoạt động. Phiên cũ vẫn hết hiệu lực.</p>
+                            <p th:if="${dialog == 'reset'}">Mật khẩu và phiên cũ mất hiệu lực. Hệ thống cấp mật khẩu tạm mới và giữ nguyên trạng thái tài khoản.</p>
+                            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                                <a class="ts-button ts-button--secondary" th:href="@{/account}">Hủy</a>
+                                <button th:replace="~{fragments/components/button :: button(${dialog == 'edit' ? 'Lưu thay đổi' : (dialog == 'create' ? 'Tạo tài khoản' : 'Xác nhận')}, ${dialog == 'lock' ? 'danger' : 'primary'}, 'submit', false)}"></button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+    <div class="modal-backdrop show"></div>
+</th:block>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="contactFields">
+    <p class="ts-muted" th:if="${dialog == 'create'}">Tên đăng nhập không phân biệt hoa thường và giữ nguyên sau khi tạo.</p>
+    <p class="ts-muted" th:if="${dialog == 'edit'}">Tên đăng nhập, vai trò và trạng thái tài khoản được giữ nguyên.</p>
+    <div class="row row-cols-1 row-cols-sm-2 g-3">
+        <div th:if="${dialog == 'create'}">
+            <div th:replace="~{fragments/components/input :: field('acc-username','Tên đăng nhập *','username','text',${fields?.get('username')},'Nhập username',${errors?.get('username')},true,false)}"></div>
+        </div>
+        <div>
+            <div th:replace="~{fragments/components/input :: field('acc-fullName','Họ và tên *','fullName','text',${fields != null ? fields.get('fullName') : target?.fullName},'Nhập họ tên',${errors?.get('fullName')},true,false)}"></div>
+        </div>
+        <div>
+            <div th:replace="~{fragments/components/input :: field('acc-email','Email *','email','email',${fields != null ? fields.get('email') : target?.email},'Nhập email hợp lệ',${errors?.get('email')},true,false)}"></div>
+        </div>
+        <div>
+            <div th:replace="~{fragments/components/input :: field('acc-phone','Số điện thoại *','phone','tel',${fields != null ? fields.get('phone') : target?.phone},'Nhập số điện thoại',${errors?.get('phone')},true,false)}"></div>
+        </div>
+    </div>
+    <div th:if="${dialog == 'create'}"
+         th:insert="~{fragments/components/alert :: alert('Mật khẩu tạm do hệ thống cấp. Tài khoản phải đổi mật khẩu khi đăng nhập.', 'warning')}"></div>
+</th:block>
+
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="roleField" class="ts-field"
+     th:with="selected=${fields?.get('role')}, roleError=${errors?.get('role')}">
+    <label class="ts-field__label" for="acc-role">Vai trò *</label>
+    <select id="acc-role" class="ts-input" name="role" required
+            th:attr="aria-invalid=${roleError != null ? 'true' : null},aria-describedby=${roleError != null ? 'acc-role-error' : null}">
+        <option value="" disabled th:selected="${selected == null}">Chọn vai trò</option>
+        <option value="MANAGER" th:selected="${selected == 'MANAGER'}">MANAGER</option>
+        <option value="STAFF" th:selected="${selected == 'STAFF'}">STAFF</option>
+    </select>
+    <p id="acc-role-error" class="ts-field__error" th:if="${roleError}" th:text="${roleError}"></p>
+    <p class="ts-muted mb-0" th:if="${dialog == 'role'}" th:text="|Vai trò hiện tại: ${target.role.name}|"></p>
+</div>
