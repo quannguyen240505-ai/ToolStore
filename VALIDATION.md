@@ -227,3 +227,34 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Chạy `mvnw.cmd -Pmysql-it clean verify` với Java 25, MySQL 8.0.45 thật
   và schema riêng `toolstore_test`. **BUILD SUCCESS, 44/44 PASS**, gồm
   16 unit test và 28 integration test. 0 failure, 0 error, 0 skipped.
+
+## Issue #6 — Quản lý tài khoản và phân quyền ACC (31/12/2026)
+
+- Nhánh `feat/acc-account-management`, baseline develop
+  `aa3d07666393d482c71c2d2da918ec0a59dedb1f`. Đối chiếu UC-ACC-04/05,
+  Business Rules v1.3, Method Contracts ACC/PRD v0.3 và ODD v0.3.
+  Xem [ma trận truy vết](docs/ACC_ACCOUNT_MANAGEMENT.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 54/54 PASS** trong `53.058 s` (hoàn tất lúc `21:55:41`
+  ngày `31/12/2026`, UTC+7): gồm **19 unit test** và **35 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 44 ca regression Issue #5 giữ nguyên
+  và đã chạy PASS.
+- Bổ sung 3 unit test (`AccountInputValidatorTest`) và 7 integration test
+  (`AccountAdministrationIT`) kiểm chứng: khởi tạo OWNER duy nhất, phân quyền
+  HTTP/CSRF với OWNER/MANAGER/STAFF và phiên mật khẩu tạm, tạo/sửa tài khoản,
+  hai phiên OWNER tạo trùng username đồng thời, khóa/mở khóa/đổi vai trò,
+  đặt lại mật khẩu tài khoản hoạt động & khóa, thao tác lặp trả `409` không
+  thu hồi phiên, form validation `400` giữ dữ liệu, chặn tiêm trường `username`/`role`,
+  truy cập ID không hợp lệ/OWNER trả `404`, và rollback bằng `CHECK` tạm trên
+  schema test.
+- Giữ nguyên `recheckForWrite(ctx): void`, cấu hình CI, dependency và
+  `TestDatabaseGuard`.
+- Hai điểm chờ Quân xác nhận chính thức khi review PR: (1) chuẩn hóa
+  email trim/lowercase và SĐT Việt Nam 10 chữ số (`+84` → `0`); (2) bản sửa
+  tối thiểu hai biểu thức `links.get(key)` trong fragment `nav-item.html`
+  (Shared UI) để menu OWNER mở được `/account`.
+- Giao diện đối chiếu source plugin Completion/Rearrange v0.4 và render
+  qua HTTP. Chưa đối chiếu hình ảnh trực tiếp trên canvas Figma vì giới
+  hạn lượt đọc MCP. Code review và tích hợp vào develop đang chờ.
