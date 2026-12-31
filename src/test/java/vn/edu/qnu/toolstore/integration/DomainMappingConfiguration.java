@@ -10,5 +10,5 @@ import vn.edu.qnu.toolstoremapping.MappingToolProduct;
 @EntityScan(basePackageClasses = MappingToolProduct.class)
 @EnableJpaRepositories(basePackages = {"org.salespointframework", "vn.edu.qnu.toolstore",
         "vn.edu.qnu.toolstoremapping"})
-class DomainMappingConfiguration {
+public class DomainMappingConfiguration {
 }

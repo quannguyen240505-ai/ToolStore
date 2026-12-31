@@ -1,0 +1,131 @@
+package vn.edu.qnu.toolstore.inventory.service;
+
+import static org.junit.jupiter.api.Assertions.*;
+
+import jakarta.persistence.EntityManager;
+import java.time.LocalDateTime;
+import java.util.Comparator;
+import java.util.List;
+import java.util.UUID;
+
+import org.javamoney.moneta.Money;
+import org.junit.jupiter.api.Test;
+import org.salespointframework.catalog.Product;
+import org.salespointframework.catalog.Product.ProductIdentifier;
+import org.salespointframework.inventory.UniqueInventory;
+import org.salespointframework.inventory.UniqueInventoryItem;
+import org.salespointframework.quantity.Quantity;
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
+import org.springframework.test.context.ActiveProfiles;
+import org.springframework.transaction.IllegalTransactionStateException;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.integration.DomainMappingConfiguration;
+import vn.edu.qnu.toolstoremapping.MappingToolProduct;
+import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
+import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
+
+@SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
+        useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
+@ActiveProfiles("test")
+@Import({
+    DomainMappingConfiguration.class,
+    TestDatabaseGuard.class
+})
+class InventoryServiceIT {
+
+    @Autowired InventoryService service;
+    @Autowired UniqueInventory<UniqueInventoryItem> inventory;
+    @Autowired InventoryMetadataRepository metadata;
+    @Autowired EntityManager entityManager;
+
+    @Test
+    @Transactional
+    void initializesZeroAndDefaultThresholdWithoutResettingExistingStock() {
+        var product = createProduct();
+        service.initializeStock(product);
+        entityManager.flush();
+        entityManager.clear();
+
+        var pid = product.getId();
+        assertEquals(0, quantity(pid));
+        assertEquals(5, metadata.findById(pid).orElseThrow().getThreshold());
+
+        // Fixture only: simulate stock already received.
+        var item = inventory.findByProductIdentifier(pid).orElseThrow();
+        inventory.save(item.increaseQuantity(Quantity.of(3)));
+        entityManager.flush();
+
+        assertThrows(IllegalStateException.class, () -> service.initializeStock(product));
+        assertEquals(3, quantity(pid));
+        // Spring rolls back this test transaction after the assertions.
+    }
+
+    @Test
+    @Transactional
+    void locksStockInIdentifierOrderAndUpdatesOnlyMetadata() {
+        var first = createProduct();
+        var second = createProduct();
+        service.initializeStock(first);
+        service.initializeStock(second);
+
+        var id = first.getId();
+        var otherId = second.getId();
+        var oldTime = LocalDateTime.of(2000, 1, 1, 0, 0);
+
+        // Test fixture: establish a non-zero stock and a known earlier timestamp.
+        var item = inventory.findByProductIdentifier(id).orElseThrow();
+        inventory.save(item.increaseQuantity(Quantity.of(3)));
+        metadata.findById(id).orElseThrow().markUpdated(oldTime);
+        entityManager.flush();
+        entityManager.clear();
+
+        var ordered = List.of(id, otherId).stream()
+                .sorted(Comparator.comparing(ProductIdentifier::toString)).toList();
+
+        // The two products were created by this transaction; no concurrent writer
+        // can access these test-only fixtures. Production SALE locks PRD first.
+        var available = service.lockForSale(ordered.reversed());
+        assertEquals(ordered, List.copyOf(available.keySet()));
+        assertEquals(3, available.get(id));
+        assertEquals(0, available.get(otherId));
+
+        // Simulate the metadata step that follows the native Salespoint listener.
+        service.recordStockChange(id);
+        entityManager.flush();
+        entityManager.clear();
+
+        assertEquals(3, quantity(id));
+        assertEquals(0, quantity(otherId));
+        assertTrue(metadata.findById(id).orElseThrow().getUpdatedAt().isAfter(oldTime));
+        assertEquals(5, metadata.findById(id).orElseThrow().getThreshold());
+    }
+
+    @Test
+    void writeParticipantsRequireExistingTransaction() {
+        var product = new Product("INV fixture", Money.of(10000, "VND"));
+        var pid = product.getId();
+        assertThrows(IllegalTransactionStateException.class, () -> service.initializeStock(product));
+        assertThrows(IllegalTransactionStateException.class, () -> service.lockForSale(List.of(pid)));
+        assertThrows(IllegalTransactionStateException.class, () -> service.recordStockChange(pid));
+    }
+
+    private Product createProduct() {
+        var product = new MappingToolProduct(
+                "INV-" + UUID.randomUUID(),
+                "Sản phẩm kiểm thử tồn kho",
+                10000
+        );
+
+        entityManager.persist(product);
+        entityManager.flush();
+
+        return product;
+    }
+
+    private int quantity(ProductIdentifier pid) {
+        return inventory.findByProductIdentifier(pid).orElseThrow()
+                .getQuantity().getAmount().intValueExact();
+    }
+}
