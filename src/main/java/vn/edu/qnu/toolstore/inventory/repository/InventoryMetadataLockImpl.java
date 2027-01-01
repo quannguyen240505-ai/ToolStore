@@ -21,7 +21,7 @@ public class InventoryMetadataLockImpl implements InventoryMetadataLock {
     public Optional<InventoryMetadata> lockById(ProductIdentifier productId) {
         var entity = entityManager.find(InventoryMetadata.class, productId, LockModeType.PESSIMISTIC_WRITE);
         if (entity != null) {
-            // Lock before any mutation; refresh even if this transaction read the entity earlier.
+            // Khóa trước khi thay đổi dữ liệu; refresh Entity ngay cả khi Transaction đã đọc Entity trước đó.
             entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
         }
         return Optional.ofNullable(entity);

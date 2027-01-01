@@ -21,7 +21,7 @@ public class StockReceiptLockImpl implements StockReceiptLock {
     public Optional<StockReceipt> lockById(UUID id) {
         var entity = entityManager.find(StockReceipt.class, id, LockModeType.PESSIMISTIC_WRITE);
         if (entity != null) {
-            // Lock before any mutation; refresh even if this transaction read the entity earlier.
+            // Khóa trước khi thay đổi dữ liệu; refresh Entity ngay cả khi Transaction đã đọc Entity trước đó.
             entityManager.refresh(entity, LockModeType.PESSIMISTIC_WRITE);
         }
         return Optional.ofNullable(entity);

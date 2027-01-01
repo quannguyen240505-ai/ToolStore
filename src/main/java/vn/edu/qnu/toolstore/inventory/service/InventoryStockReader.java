@@ -10,7 +10,7 @@ import org.springframework.transaction.annotation.Transactional;
 import vn.edu.qnu.toolstore.inventory.StockView;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 
-/** Internal read helper. Caller must authorize and resolve the catalog product. */
+/** Hỗ trợ truy vấn nội bộ. Bên gọi phải kiểm tra quyền và xác định sản phẩm trong Catalog. */
 @Component
 class InventoryStockReader {
     private final UniqueInventory<UniqueInventoryItem> inventory;

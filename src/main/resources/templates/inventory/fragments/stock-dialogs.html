@@ -28,7 +28,7 @@
         <div><dt>Ngưỡng hiện tại</dt><dd th:text="${row.stock.threshold}"></dd></div>
     </dl>
     <hr>
-    <!-- Server-authorized POST URL; Spring MVC supplies the CSRF hidden field via th:action. -->
+    <!-- URL POST được server kiểm quyền; Spring MVC tự cung cấp trường CSRF ẩn qua th:action. -->
     <form method="post" th:action="@{${row.thresholdUrl}}" th:id="${formId}">
         <div class="ts-field">
             <label class="ts-field__label" th:for="${formId + '-value'}">Ngưỡng cảnh báo mới</label>

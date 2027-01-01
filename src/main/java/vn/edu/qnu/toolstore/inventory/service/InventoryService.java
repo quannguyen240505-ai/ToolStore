@@ -29,9 +29,9 @@ import vn.edu.qnu.toolstore.inventory.repository.InventoryLockRepository;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 
 /**
- * Transaction participants and internal stock queries for PRD, CART and SALE.
- * Callers own authorization and the preceding account/product locks.
- * User-facing inventory queries and threshold changes require ACC/PRD integration.
+ * Cung cấp các thao tác tham gia Transaction và truy vấn tồn kho nội bộ cho PRD, CART và SALE.
+ * Bên gọi chịu trách nhiệm kiểm tra quyền và khóa tài khoản/sản phẩm trước đó.
+ * Truy vấn tồn kho và thay đổi ngưỡng cảnh báo dành cho người dùng cần tích hợp ACC/PRD.
  */
 @Service
 @Proxyable(ProxyType.TARGET_CLASS)
@@ -54,8 +54,8 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * PRD has already persisted a new product in the same transaction.
-     * Never reset existing stock or repair incomplete data silently.
+     * PRD đã lưu sản phẩm mới trong cùng Transaction.
+     * Không đặt lại tồn kho hiện có hoặc tự ý sửa dữ liệu không đầy đủ.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Override
@@ -70,9 +70,9 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * SALE has already locked all products in the agreed identifier order.
-     * Stock locks are held by the caller's transaction; no quantity is changed.
-     * The caller supplies non-empty, distinct identifiers.
+     * SALE đã khóa toàn bộ sản phẩm theo thứ tự định danh đã thống nhất.
+     * Transaction của bên gọi giữ các khóa tồn kho; phương thức không thay đổi số lượng.
+     * Danh sách định danh do bên gọi cung cấp phải khác rỗng và không trùng lặp.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Override
@@ -88,7 +88,7 @@ public class InventoryService implements InventoryStockAccess {
         return Collections.unmodifiableMap(available);
     }
 
-    /** Read stock for a caller that has already checked product visibility and role. */
+    /** Đọc tồn kho cho bên gọi đã kiểm tra quyền xem sản phẩm và vai trò. */
     @Override
     @Transactional(readOnly = true)
     public StockView readStock(ProductIdentifier pid, String sku, String name, boolean includeMetadata) {
@@ -100,8 +100,8 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * Internal availability query. The caller checks product status and authorization.
-     * SALE must recheck the stock under lock before recording a sale.
+     * Truy vấn nội bộ về khả năng đáp ứng số lượng. Bên gọi kiểm tra trạng thái sản phẩm và quyền.
+     * SALE phải kiểm tra lại số lượng tồn dưới khóa trước khi ghi nhận giao dịch bán hàng.
      */
     @Transactional(readOnly = true)
     @Override
@@ -110,8 +110,8 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * Receipt confirmation has locked the account, receipt and all products.
-     * Lock every inventory item first, then every metadata row in the same order.
+     * Luồng xác nhận phiếu nhập đã khóa tài khoản, phiếu nhập và toàn bộ sản phẩm.
+     * Khóa tất cả inventory item trước, sau đó khóa từng bản ghi metadata theo cùng thứ tự.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     void lockForReceipt(List<ProductIdentifier> ids) {
@@ -123,8 +123,8 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * Called only after lockForReceipt in the same confirmation transaction.
-     * The caller is responsible for the preceding account, receipt and product locks.
+     * Chỉ gọi sau lockForReceipt trong cùng Transaction xác nhận phiếu nhập.
+     * Bên gọi chịu trách nhiệm khóa tài khoản, phiếu nhập và sản phẩm trước đó.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     StockChange receive(ProductIdentifier pid, int quantity) {
@@ -145,9 +145,9 @@ public class InventoryService implements InventoryStockAccess {
     }
 
     /**
-     * Called after the Salespoint OrderCompleted listener, in the same write
-     * transaction and after all stock locks. Caller processes metadata in the
-     * agreed product identifier order. This method never decrements stock.
+     * Gọi sau listener OrderCompleted của Salespoint, trong cùng Transaction ghi
+     * và sau khi đã khóa toàn bộ tồn kho. Bên gọi xử lý metadata theo thứ tự
+     * định danh sản phẩm đã thống nhất. Phương thức này không trừ tồn kho.
      */
     @Transactional(propagation = Propagation.MANDATORY)
     @Override

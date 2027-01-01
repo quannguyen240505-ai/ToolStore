@@ -52,14 +52,14 @@ class InventoryServiceIT {
         assertEquals(0, quantity(pid));
         assertEquals(5, metadata.findById(pid).orElseThrow().getThreshold());
 
-        // Fixture only: simulate stock already received.
+        // Fixture kiểm thử: mô phỏng tồn kho đã được nhập.
         var item = inventory.findByProductIdentifier(pid).orElseThrow();
         inventory.save(item.increaseQuantity(Quantity.of(3)));
         entityManager.flush();
 
         assertThrows(IllegalStateException.class, () -> service.initializeStock(product));
         assertEquals(3, quantity(pid));
-        // Spring rolls back this test transaction after the assertions.
+        // Spring rollback Transaction kiểm thử sau khi thực hiện các assertion.
     }
 
     @Test
@@ -74,7 +74,7 @@ class InventoryServiceIT {
         var otherId = second.getId();
         var oldTime = LocalDateTime.of(2000, 1, 1, 0, 0);
 
-        // Test fixture: establish a non-zero stock and a known earlier timestamp.
+        // Fixture kiểm thử: thiết lập tồn kho khác 0 và một mốc thời gian cũ đã biết.
         var item = inventory.findByProductIdentifier(id).orElseThrow();
         inventory.save(item.increaseQuantity(Quantity.of(3)));
         metadata.findById(id).orElseThrow().markUpdated(oldTime);
@@ -84,14 +84,14 @@ class InventoryServiceIT {
         var ordered = List.of(id, otherId).stream()
                 .sorted(Comparator.comparing(ProductIdentifier::toString)).toList();
 
-        // The two products were created by this transaction; no concurrent writer
-        // can access these test-only fixtures. Production SALE locks PRD first.
+        // Hai sản phẩm được tạo trong Transaction này; không có thao tác ghi đồng thời
+        // nào truy cập các fixture kiểm thử này. Trong ứng dụng, SALE khóa PRD trước.
         var available = service.lockForSale(ordered.reversed());
         assertEquals(ordered, List.copyOf(available.keySet()));
         assertEquals(3, available.get(id));
         assertEquals(0, available.get(otherId));
 
-        // Simulate the metadata step that follows the native Salespoint listener.
+        // Mô phỏng bước cập nhật metadata sau listener mặc định của Salespoint.
         service.recordStockChange(id);
         entityManager.flush();
         entityManager.clear();

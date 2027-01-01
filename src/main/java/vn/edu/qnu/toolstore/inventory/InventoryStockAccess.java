@@ -6,17 +6,17 @@ import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.salespointframework.catalog.Product;
 
 /**
- * Shared inventory operations for authorized PRD, CART and SALE workflows.
- * Write participants require an existing transaction and preceding locks
- * according to the INV method contracts.
+ * Cung cấp các thao tác tồn kho dùng chung cho luồng PRD, CART và SALE đã được kiểm tra quyền.
+ * Các thao tác ghi yêu cầu Transaction đang tồn tại và các khóa trước đó
+ * theo Method Contracts của INV.
  */
 public interface InventoryStockAccess {
 
     void initializeStock(Product product);
 
     /**
-     * Read-only composition helper for PRD. The caller must authorize the
-     * account and product visibility; includeMetadata is true only for management.
+     * Hỗ trợ PRD tổng hợp dữ liệu tồn kho ở chế độ chỉ đọc. Bên gọi phải kiểm tra
+     * quyền tài khoản và khả năng xem sản phẩm; includeMetadata chỉ true với vai trò quản lý.
      */
     StockView readStock(ProductIdentifier pid, String sku, String name, boolean includeMetadata);
 

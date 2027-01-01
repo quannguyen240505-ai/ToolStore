@@ -23,7 +23,7 @@
         <div th:replace="~{fragments/components/alert :: alert(${actionError},'danger')}"></div>
     </th:block>
 
-    <!-- A failed read is not an empty result or a count of zero. -->
+    <!-- Lỗi truy vấn không đồng nghĩa với kết quả rỗng hoặc số lượng bằng 0. -->
     <th:block th:if="${loadError != null and !loadError.isBlank()}">
         <div th:replace="~{fragments/components/alert :: alert(${loadError},'danger')}"></div>
         <a class="ts-button ts-button--outline" th:href="@{${inventoryUrl}(view=${isAlert ? 'alert' : 'all'},keyword=${keyword})}">Thử lại</a>

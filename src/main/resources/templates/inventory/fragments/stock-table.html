@@ -13,7 +13,7 @@
             </tr>
             </thead>
             <tbody>
-            <!-- Controller supplies only authorized rows. The view is not the authorization boundary. -->
+            <!-- Controller chỉ cung cấp các dòng dữ liệu được phép xem. View không phải ranh giới kiểm tra quyền. -->
             <tr th:each="row, stat : ${rows}"
                 th:with="stock=${row.stock},detailId=${'stock-detail-' + stat.index}">
                 <td class="ts-inventory__sku" th:text="${stock.sku}"></td>
@@ -42,7 +42,7 @@
             </tbody>
         </table>
     </div>
-    <!-- Render dialogs outside the table/overflow container, and only for management roles. -->
+    <!-- Hiển thị Dialog bên ngoài vùng bảng/overflow và chỉ cho các vai trò quản lý. -->
     <th:block th:if="${canManage}">
         <th:block th:each="row, stat : ${rows}">
             <th:block th:replace="~{inventory/fragments/stock-dialogs :: dialogs(${row},${stat.index})}"></th:block>

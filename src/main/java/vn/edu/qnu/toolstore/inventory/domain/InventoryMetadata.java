@@ -59,7 +59,7 @@ public class InventoryMetadata {
         updatedAt = Objects.requireNonNull(time);
     }
 
-    // The quantity always comes from UniqueInventoryItem, never from metadata.
+    // Số lượng tồn luôn lấy từ UniqueInventoryItem, không lấy từ metadata.
     public StockStatus assess(int quantity) {
         if (quantity < 0) {
             throw new IllegalArgumentException("Quantity must not be negative");

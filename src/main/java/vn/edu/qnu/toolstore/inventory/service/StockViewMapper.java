@@ -4,7 +4,7 @@ import java.util.Objects;
 import vn.edu.qnu.toolstore.inventory.StockView;
 import vn.edu.qnu.toolstore.inventory.domain.InventoryMetadata;
 
-/** Internal projection helper; not an authorization boundary. */
+/** Hỗ trợ ánh xạ dữ liệu nội bộ; không phải ranh giới kiểm tra quyền. */
 final class StockViewMapper {
     private StockViewMapper() {}
 
