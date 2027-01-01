@@ -94,10 +94,29 @@
 
             <div class="col-12 col-lg-4 d-grid gap-4 align-content-start">
                 <div class="ts-panel d-grid gap-2">
-                    <h3 class="h5 mb-0">Giá bán</h3>
+                    <div class="d-flex flex-wrap gap-2 align-items-center justify-content-between">
+                        <h3 class="h5 mb-0">Giá bán</h3>
+                        <a th:if="${canManage}" class="ts-button ts-button--secondary"
+                           th:href="@{/products/{id}/price(id=${view.product.productId})}">Cập nhật giá</a>
+                    </div>
                     <div class="ts-muted small">Giá hiện hành</div>
                     <div class="fs-3 fw-bold"
-                         th:text="${#numbers.formatInteger(view.product.unitPriceVnd, 1, 'POINT') + ' ₫'}"></div>
+                         th:text="${#numbers.formatInteger(priceView != null ? priceView.currentPriceVnd : view.product.unitPriceVnd, 1, 'POINT') + ' ₫'}"></div>
+                    <th:block th:if="${canManage and priceView != null}">
+                        <hr class="my-2">
+                        <div class="ts-muted small">Giá chờ áp dụng</div>
+                        <th:block th:if="${priceView.pending != null}">
+                            <div class="fs-5 fw-semibold"
+                                 th:text="${#numbers.formatInteger(priceView.pending.priceVnd, 1, 'POINT') + ' ₫'}"></div>
+                            <p class="mb-0 small">
+                                Hiệu lực:
+                                <strong th:text="|${#temporals.format(priceView.pending.effectiveAt, 'HH:mm', 'Asia/Ho_Chi_Minh')} ngày ${#temporals.format(priceView.pending.effectiveAt, 'dd/MM/yyyy', 'Asia/Ho_Chi_Minh')}|"></strong>
+                            </p>
+                            <p class="ts-muted small mb-0"
+                               th:text="|${priceView.pending.updatedByName} · ${#temporals.format(priceView.pending.updatedAt, 'dd/MM/yyyy HH:mm', 'Asia/Ho_Chi_Minh')}|"></p>
+                        </th:block>
+                        <p th:if="${priceView.pending == null}" class="ts-muted small mb-0">Chưa có giá chờ áp dụng.</p>
+                    </th:block>
                 </div>
 
                 <div class="ts-panel d-grid gap-3">
@@ -128,6 +147,60 @@
             </div>
         </div>
     </div>
+
+    <th:block th:if="${dialog == 'price' and canManage and priceView != null}">
+        <div class="modal d-block ts-modal" tabindex="-1" role="dialog" aria-modal="true"
+             aria-labelledby="product-price-dialog-title">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title" id="product-price-dialog-title">Cập nhật giá bán</h2>
+                        <a th:href="@{/products/{id}(id=${view.product.productId})}" class="btn-close" aria-label="Đóng"></a>
+                    </div>
+                    <div class="modal-body d-grid gap-3">
+                        <div class="row row-cols-2 g-3">
+                            <div class="col-12">
+                                <div class="ts-muted small">Sản phẩm</div>
+                                <div class="fw-semibold" th:text="|${view.product.sku} · ${view.product.name}|"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Giá hiện hành</div>
+                                <div class="fw-semibold"
+                                     th:text="${#numbers.formatInteger(priceView.currentPriceVnd, 1, 'POINT') + ' ₫'}"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Giá chờ hiện có</div>
+                                <div class="fw-semibold"
+                                     th:text="${priceView.pending != null ? #numbers.formatInteger(priceView.pending.priceVnd, 1, 'POINT') + ' ₫' : 'Chưa có'}"></div>
+                            </div>
+                        </div>
+                        <form method="post" class="d-grid gap-3"
+                              th:action="@{/products/{id}/price(id=${view.product.productId})}" novalidate>
+                            <div class="ts-field">
+                                <label class="ts-field__label" for="prd-new-price">Giá mới (VND) *</label>
+                                <input id="prd-new-price" name="price" class="ts-input" type="text"
+                                       inputmode="numeric" placeholder="Nhập số nguyên dương"
+                                       th:value="${priceInput}"
+                                       th:attr="aria-invalid=${priceError != null ? 'true' : null}">
+                                <span th:if="${priceError}" class="ts-field__error" th:text="${priceError}"></span>
+                            </div>
+                            <p th:if="${priceError != null and priceView.pending != null}" class="ts-muted small mb-0"
+                               th:text="|Không ghi nhận giá không hợp lệ. Giá chờ ${#numbers.formatInteger(priceView.pending.priceVnd, 1, 'POINT')} ₫ cùng người/thời điểm trước đó được giữ nguyên.|"></p>
+                            <p th:unless="${priceError != null and priceView.pending != null}" class="ts-muted small mb-0">
+                                Áp dụng từ 00:00 ngày kế tiếp theo giờ cửa hàng. Mức cập nhật hợp lệ cuối ngày được áp dụng.
+                            </p>
+                            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                                <a class="ts-button ts-button--secondary"
+                                   th:href="@{/products/{id}(id=${view.product.productId})}">Hủy</a>
+                                <button th:replace="~{fragments/components/button :: button('Xác nhận', 'primary', 'submit', false)}"></button>
+                            </div>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop show"></div>
+    </th:block>
 
     <th:block th:if="${dialog == 'deactivate' or dialog == 'activate'}">
         <div class="modal d-block ts-modal" tabindex="-1" role="dialog" aria-modal="true"

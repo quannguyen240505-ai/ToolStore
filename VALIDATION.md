@@ -318,3 +318,32 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   (hoàn tất lúc `17:10:55` ngày `01/01/2027`, UTC+7), gồm **28 unit test**
   và **39 integration test**, 0 failure, 0 error, 0 skipped.
 - JaCoCo package `product`: `593/713` dòng (`83.2%`), `261/426` nhánh (`61.3%`).
+
+## Issue #8 — Quản lý giá sản phẩm PRD (01/01/2027)
+
+- Nhánh `feat/prd-product-pricing`, baseline `develop`
+  `7d96852b5ae60451f559ea1c2b12573db47a1719` (sau khi PR #25 và PR #26 đã merge).
+  Đối chiếu UC-PRD-03, Business Rules v1.3, Method Contracts ACC/PRD v0.3
+  (§5.3, §5.5, §6.3–6.4, §7.1–7.3), ODD v0.3 và UI/UX v0.4.
+  Xem [ma trận truy vết](docs/PRD_PRODUCT_PRICING.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 75/75 PASS** trong `02:27 min` (hoàn tất lúc `19:08:24`
+  ngày `01/01/2027`, UTC+7): gồm **33 unit test** và **42 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 67 ca regression Issue #5/#6/#7/M03
+  giữ nguyên và đã chạy PASS.
+- Bổ sung 5 unit test (`PriceChangeTest`, `PriceServiceTest`) và 3 integration
+  test tổng hợp trên MySQL thật (`ProductPricingIT`) kiểm chứng: đặt lịch giá
+  nguyên dương VND hiệu lực `00:00` ngày kế tiếp theo `Asia/Ho_Chi_Minh`, cập
+  nhật nhiều lần trong ngày chọn revision cuối, từ chối giá trống/0/âm/thập
+  phân/vượt `long` (`400`) giữ nguyên giá chờ hợp lệ cũ, giữ nguyên
+  `Product.getPrice()`, đọc giá qua `ProductCatalogService.getSaleProduct(pid, asOf)`
+  trước/đúng `00:00` và bảo toàn giá `confirmedAt` qua `00:00` dưới `lockProducts`,
+  phân quyền OWNER/MANAGER vs STAFF (`403` và ẩn giá chờ), phiên mật khẩu tạm,
+  CSRF, chặn tiêm tham số `effectiveAt`, khóa `ACC -> PRD` tuần tự hóa cập nhật
+  đồng thời, và rollback `503` khi lỗi DB.
+- JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).
+- Giữ nguyên chữ ký `ProductCatalogService`, `ProductSnapshot`,
+  `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI và các
+  phân hệ khác. Code review và tích hợp vào `develop` đang chờ.
