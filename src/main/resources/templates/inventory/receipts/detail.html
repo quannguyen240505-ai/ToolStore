@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Chi tiết phiếu nhập',${role},'receipts',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><h1>Chi tiết phiếu nhập</h1><p class="ts-muted mb-0" th:text="${receipt.receiptCode}"></p></div>
+        <a class="ts-button" th:href="@{/inventory/receipts}">Về lịch sử nhập hàng</a>
+    </div>
+    <th:block th:replace="~{inventory/receipts/messages :: messages}"></th:block>
+    <div class="ts-panel">
+        <h2>Thông tin phiếu</h2>
+        <dl class="ts-inventory__meta">
+            <div><dt>Trạng thái</dt><dd>Hoàn tất</dd></div>
+            <div><dt>Người nhập</dt><dd th:text="${receipt.enteredByName ?: receipt.enteredBy.toString()}"></dd></div>
+            <div><dt>Thời điểm</dt><dd th:text="${#temporals.format(receipt.receivedAt,'dd/MM/yyyy HH:mm')}"></dd></div>
+            <div><dt>Ghi chú</dt><dd th:text="${receipt.note ?: '—'}"></dd></div>
+        </dl>
+    </div>
+    <div class="ts-panel d-grid gap-3">
+        <h2>Chi tiết sản phẩm</h2>
+        <div class="ts-table-wrap">
+            <table class="ts-table"><thead><tr><th>SKU</th><th>Sản phẩm</th><th>Tồn trước</th><th>Lượng nhập</th><th>Tồn sau</th></tr></thead>
+                <tbody><tr th:each="line : ${receipt.lines}">
+                    <td th:text="${line.skuSnapshot ?: line.productId.toString()}"></td>
+                    <td th:text="${line.nameSnapshot ?: '—'}"></td>
+                    <td th:text="${line.quantityBefore}"></td><td th:text="${line.quantity}"></td><td th:text="${line.quantityAfter}"></td>
+                </tr></tbody>
+            </table>
+        </div>
+        <p class="ts-muted mb-0" th:text="|Tổng lượng nhập: ${totalQuantity} đơn vị. Phiếu đã hoàn tất, không thể sửa hoặc xóa.|"></p>
+    </div>
+    <div><a class="ts-button ts-button--primary" th:href="@{/inventory/receipts/new}">Nhập hàng tiếp</a></div>
+</section>
+</body>
+</html>
