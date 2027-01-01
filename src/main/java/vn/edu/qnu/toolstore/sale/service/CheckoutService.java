@@ -1,6 +1,9 @@
 package vn.edu.qnu.toolstore.sale.service;
 
+import java.time.Clock;
 import java.util.Comparator;
+import jakarta.servlet.http.HttpSession;
+import org.springframework.beans.factory.annotation.Qualifier;
 import java.util.Objects;
 import java.util.TreeMap;
 import java.util.UUID;
@@ -16,6 +19,11 @@ import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
 import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.cart.domain.StaffCart;
+import vn.edu.qnu.toolstore.cart.service.CartService;
+import vn.edu.qnu.toolstore.cart.service.CartView;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutPreparation;
+import vn.edu.qnu.toolstore.sale.domain.ConfirmTotal;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
@@ -39,12 +47,118 @@ public class CheckoutService {
     private final CheckoutAttemptRepository attempts;
     private final ObjectProvider<TransferSimulator> transferSimulators;
 
+    private final CartService cartService;
+    private final Clock clock;
+    private final ObjectProvider<SaleConfirmation> confirmation;
+    private static final String PREVIEW_KEY = CheckoutService.class.getName() + ".preview";
+
     CheckoutService(AccountAccessService access, StaffCartRepository carts, CheckoutAttemptRepository attempts,
-            ObjectProvider<TransferSimulator> transferSimulators) {
+            ObjectProvider<TransferSimulator> transferSimulators, CartService cartService,
+            @Qualifier("toolStoreClock") Clock clock, ObjectProvider<SaleConfirmation> confirmation) {
         this.access = access;
         this.carts = carts;
         this.attempts = attempts;
         this.transferSimulators = transferSimulators;
+        this.cartService = cartService;
+        this.clock = clock;
+        this.confirmation = confirmation;
+    }
+
+    /** MC-SALE-01: không khôi phục OPEN từ phiên/page cũ, không tự xử lý PROCESSING. */
+    @Transactional
+    public CheckoutPreparation prepare(AccountContext ctx, CheckoutPage page, UUID resumeId) {
+        var current = requireCurrentStaff(ctx);
+        requireCurrentPage(page);
+        access.recheckForWrite(current);
+        if (resumeId != null) {
+            var previous = attempts.findById(resumeId)
+                    .filter(item -> current.id().equals(item.getOwnerId()))
+                    .orElseThrow(() -> new AccessDeniedException("Không có quyền tra cứu lượt thanh toán"));
+            if (previous.getState() == CheckoutState.COMPLETED
+                    || previous.getState() == CheckoutState.FAILED
+                    || previous.getState() == CheckoutState.PROCESSING) {
+                return CheckoutPreparation.status(storedResult(previous));
+            }
+        }
+        var cart = carts.lockByOwner(current.id()).orElseGet(() -> carts.save(new StaffCart(current.id())));
+        var existing = activeForPage(cart, page);
+        if (existing != null) return existing;
+        return issuePreview(current, page, cartService.inspect(cart, clock.instant()));
+    }
+
+    /** MC-SALE-02: xác nhận từng dòng, không chỉ tổng; không giữ hoặc giảm tồn ở bước này. */
+    @Transactional
+    public CheckoutPreparation start(AccountContext ctx, CheckoutPage page, ConfirmTotal cmd) {
+        Objects.requireNonNull(cmd);
+        var current = requireCurrentStaff(ctx);
+        requireCurrentPage(page);
+        access.recheckForWrite(current);
+        var cart = carts.lockByOwner(current.id()).orElseGet(() -> carts.save(new StaffCart(current.id())));
+        var existing = activeForPage(cart, page);
+        if (existing != null) return existing;
+        var view = cartService.inspect(cart, clock.instant());
+        var ticket = currentSession().getAttribute(PREVIEW_KEY);
+        if (!(ticket instanceof PreviewTicket previous)
+                || !previous.id().equals(cmd.previewId()) || !previous.owner().equals(current.id())
+                || !previous.page().equals(page) || !view.eligible() || !sameItems(previous.cart(), view)) {
+            return issuePreview(current, page, view);
+        }
+        var lines = view.lines().stream().map(line -> new CheckoutLine(line.productId(), line.sku(),
+                line.quantity(), line.unitPriceVnd())).toList();
+        var attempt = new CheckoutAttempt(cart.getCartId(), current.id(), page.sessionId(),
+                page.pageId(), view.asOf(), view.version(), lines);
+        attempts.save(attempt);
+        currentSession().removeAttribute(PREVIEW_KEY);
+        return CheckoutPreparation.open(viewOf(attempt));
+    }
+
+    private CheckoutPreparation activeForPage(StaffCart cart, CheckoutPage page) {
+        var candidate = attempts.findActive(cart.getCartId()).orElse(null);
+        if (candidate == null) return null;
+        var active = attempts.lockById(candidate.getAttemptId());
+        if (active.getState() == CheckoutState.PROCESSING) return CheckoutPreparation.status(storedResult(active));
+        if (active.getState() != CheckoutState.OPEN) return null;
+        if (active.getSessionId().equals(page.sessionId()) && active.getPageId().equals(page.pageId())) {
+            return CheckoutPreparation.open(viewOf(active));
+        }
+        active.end();
+        attempts.save(active);
+        return null;
+    }
+
+    private CheckoutPreparation issuePreview(AccountContext current, CheckoutPage page, CartView view) {
+        var id = UUID.randomUUID();
+        // Chỉ lưu preview mới nhất trong phiên; hết phiên thì ticket tự mất.
+        currentSession().setAttribute(PREVIEW_KEY, new PreviewTicket(id, current.id(), page, view));
+        return CheckoutPreparation.preview(id, view);
+    }
+
+    static boolean sameItems(CartView previous, CartView current) {
+        return previous.cartId().equals(current.cartId()) && previous.version() == current.version()
+                && previous.eligible() && current.eligible() && previous.totalVnd() == current.totalVnd()
+                && previous.lines().size() == current.lines().size()
+                && previous.lines().stream().allMatch(old -> current.lines().stream().anyMatch(line ->
+                        old.productId().equals(line.productId()) && old.sku().equals(line.sku())
+                        && old.quantity() == line.quantity() && old.unitPriceVnd() == line.unitPriceVnd()));
+    }
+
+    private static CheckoutView viewOf(CheckoutAttempt attempt) {
+        return new CheckoutView(attempt.getAttemptId(), attempt.getState(), attempt.getConfirmedAt(),
+                attempt.lines(), attempt.getTotalVnd(), attempt.getSelectedMethod(), attempt.getPayment(), null, null);
+    }
+
+    private static void requireCurrentPage(CheckoutPage page) {
+        if (page == null || !page.sessionId().equals(currentSessionId())) {
+            throw new AccessDeniedException("Phiên thanh toán không hợp lệ");
+        }
+    }
+
+    private record PreviewTicket(UUID id, UserAccountIdentifier owner, CheckoutPage page, CartView cart) { }
+
+    /** MC-SALE-06: không có transaction ngoài bao trùm cả T1/T2. */
+    @Transactional(propagation = Propagation.NEVER)
+    public SaleResult confirm(AccountContext ctx, CheckoutPage page, UUID id) {
+        return confirmation.getObject().confirm(ctx, page, id);
     }
 
     // MC-SALE-07: tra cứu bằng phiên hiện hành, không khôi phục page/phiên cũ.
@@ -92,7 +206,7 @@ public class CheckoutService {
         return new Acceptance(storedResult(attempt), accepted);
     }
 
-    private static void verifyCartSnapshot(StaffCart cart, CheckoutAttempt attempt) {
+    static void verifyCartSnapshot(StaffCart cart, CheckoutAttempt attempt) {
         var lines = cart.lines();
         var snapshot = attempt.lines();
         if (cart.getVersion() != attempt.getConfirmedCartVersion() || lines.size() != snapshot.size()
@@ -203,11 +317,13 @@ public class CheckoutService {
     private record LockedAttempt(StaffCart cart, CheckoutAttempt attempt, AccountContext current) {
     }
 
-    private static String currentSessionId() {
+    private static String currentSessionId() { return currentSession().getId(); }
+
+    private static HttpSession currentSession() {
         if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
             var session = attributes.getRequest().getSession(false);
             if (session != null) {
-                return session.getId();
+                return session;
             }
         }
         throw new AccessDeniedException("Phiên đăng nhập không hợp lệ");

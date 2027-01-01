@@ -48,6 +48,16 @@ import vn.edu.qnu.toolstore.cart.domain.StaffCart;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
+import vn.edu.qnu.toolstore.sale.domain.ToolStoreOrder;
+import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
+import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
+import vn.edu.qnu.toolstore.product.domain.ToolProduct;
+import vn.edu.qnu.toolstore.product.ProductStatus;
+import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
+import org.salespointframework.inventory.UniqueInventory;
+import org.salespointframework.inventory.UniqueInventoryItem;
+import org.salespointframework.quantity.Quantity;
+import org.salespointframework.accountancy.OrderPaymentEntry;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
@@ -78,6 +88,11 @@ class SaleAccountHandoffIT {
     @Autowired CheckoutAttemptRepository attempts;
     @Autowired SaleFinalizer finalizer;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ToolProductCatalog catalog;
+    @Autowired InventoryStockAccess inventoryAccess;
+    @Autowired UniqueInventory<UniqueInventoryItem> inventory;
+    @Autowired InventoryMetadataRepository metadata;
+    private final List<ProductIdentifier> productFixtures = new ArrayList<>();
 
     @BeforeEach
     void requireDedicatedSchema() {
@@ -87,6 +102,17 @@ class SaleAccountHandoffIT {
     @AfterEach
     void cleanFixtures() {
         transactions.executeWithoutResult(status -> {
+            for (var id : attemptIds) {
+                var orders = entityManager.createQuery("select o from ToolStoreOrder o where o.attemptId = :id",
+                        ToolStoreOrder.class).setParameter("id", id).getResultList();
+                for (var order : orders) {
+                    entityManager.createQuery("select e from OrderPaymentEntry e where e.orderIdentifier = :id",
+                            OrderPaymentEntry.class).setParameter("id", order.getId()).getResultList()
+                            .forEach(entityManager::remove);
+                    entityManager.remove(order);
+                }
+            }
+            entityManager.flush();
             for (var id : attemptIds) {
                 var attempt = entityManager.find(CheckoutAttempt.class, id);
                 if (attempt != null) entityManager.remove(attempt);
@@ -98,6 +124,96 @@ class SaleAccountHandoffIT {
                 jdbc.update("DELETE FROM account_profile WHERE account_id = ?", id.toString());
                 users.get(id).ifPresent(users::delete);
             }
+            for (var pid : productFixtures) {
+                metadata.deleteById(pid);
+                inventory.findByProductIdentifier(pid).ifPresent(inventory::delete);
+                entityManager.flush();
+                catalog.findById(pid).ifPresent(catalog::delete);
+            }
+        });
+    }
+
+    @Test
+    void nativeOrderCompletesExactlyOnceAndRollbackPreservesStockCartAndOrder() throws Exception {
+        var staff = register();
+        var product = saleProduct();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId(), product.getId(), product.getSku());
+            var accepted = acceptInRealSession(browser, id);
+            browser.logout();
+
+            // Lỗi sau khi ghi cả Order, listener tồn, metadata và giỏ: rollback toàn bộ.
+            transactions.executeWithoutResult(status -> {
+                var result = finalizer.finalizeAccepted(id, accepted);
+                assertEquals(CheckoutState.COMPLETED, result.getState());
+                assertEquals(3, inventory.findByProductIdentifier(product.getId()).orElseThrow()
+                        .getQuantity().getAmount().intValueExact());
+                status.setRollbackOnly();
+            });
+            transactions.executeWithoutResult(status -> {
+                assertEquals(0L, entityManager.createQuery("select count(o) from ToolStoreOrder o where o.attemptId = :id",
+                        Long.class).setParameter("id", id).getSingleResult());
+                assertEquals(5, inventory.findByProductIdentifier(product.getId()).orElseThrow()
+                        .getQuantity().getAmount().intValueExact());
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.PROCESSING, attempt.getState());
+                assertEquals(2, carts.findById(attempt.getCartId()).orElseThrow().lines().getFirst().getQuantity());
+            });
+            // Chỉ gate biết rollback, không replay T2 trong production. Ghi FAILED ở tx mới.
+            assertEquals(CheckoutState.FAILED, finalizer.markFailed(id, "Fixture rollback").getState());
+            assertEquals(CheckoutState.FAILED, finalizer.markFailed(id, "Không ghi đè").getState());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals("Fixture rollback", attempt.getResult().getMessage());
+                assertEquals(5, inventory.findByProductIdentifier(product.getId()).orElseThrow()
+                        .getQuantity().getAmount().intValueExact());
+                assertEquals(2, carts.findById(attempt.getCartId()).orElseThrow().lines().getFirst().getQuantity());
+            });
+        }
+    }
+
+    @Test
+    void committedOrderKeepsSnapshotAndDuplicateReturnsSameResultWithoutReducingStockAgain() throws Exception {
+        var staff = register();
+        var product = saleProduct();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId(), product.getId(), product.getSku());
+            var accepted = acceptInRealSession(browser, id);
+            browser.logout();
+            var completed = transactions.execute(status -> finalizer.finalizeAccepted(id, accepted));
+            assertEquals(CheckoutState.COMPLETED, completed.getState());
+            assertEquals(completed.getOrderCode(), finalizer.markFailed(id, "Không được sửa kết quả").getOrderCode());
+            assertThrows(IllegalStateException.class,
+                    () -> transactions.execute(status -> finalizer.finalizeAccepted(id, accepted)));
+            transactions.executeWithoutResult(status -> {
+                var order = entityManager.find(ToolStoreOrder.class, completed.getOrderId());
+                assertNotNull(order);
+                assertTrue(order.isCompleted());
+                assertEquals(250_000, order.getTotal().getNumber().longValueExact());
+                assertEquals(product.getSku(), order.getLineDetails().getFirst().getSku());
+                assertEquals(125_000, order.getLineDetails().getFirst().getUnitPriceVnd());
+                assertEquals("Nhân viên kiểm thử", order.getSellerNameSnapshot());
+                assertEquals(3, inventory.findByProductIdentifier(product.getId()).orElseThrow()
+                        .getQuantity().getAmount().intValueExact());
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(completed.getOrderCode(), attempt.getResult().getOrderCode());
+                assertTrue(carts.findById(attempt.getCartId()).orElseThrow().lines().isEmpty());
+            });
+        }
+    }
+
+    private ToolProduct saleProduct() {
+        return transactions.execute(status -> {
+            var created = catalog.save(new ToolProduct("SALE-" + UUID.randomUUID(), "Kìm kiểm thử",
+                    125_000, "Kìm", "Cái", "Fixture", "fixture.png", null, null, null, Map.of(),
+                    ProductStatus.ACTIVE));
+            inventoryAccess.initializeStock(created);
+            var item = inventory.findByProductIdentifier(created.getId()).orElseThrow();
+            inventory.save(item.increaseQuantity(Quantity.of(5)));
+            productFixtures.add(created.getId());
+            return created;
         });
     }
 
@@ -298,14 +414,17 @@ class SaleAccountHandoffIT {
     }
 
     private UUID open(UserAccount staff, String sessionId) {
+        return open(staff, sessionId, ProductIdentifier.of(UUID.randomUUID().toString()), "SKU-HANDOFF");
+    }
+
+    private UUID open(UserAccount staff, String sessionId, ProductIdentifier product, String sku) {
         return transactions.execute(status -> {
             var cart = new StaffCart(staff.getId());
-            var product = ProductIdentifier.of(UUID.randomUUID().toString());
-            cart.put(new CartLine(product, "SKU-HANDOFF", 2, 125_000));
+            cart.put(new CartLine(product, sku, 2, 125_000));
             carts.save(cart);
             var attempt = new CheckoutAttempt(cart.getCartId(), staff.getId(), sessionId, UUID.randomUUID(),
                     Instant.parse("2026-12-31T16:59:59Z"), cart.getVersion(),
-                    List.of(new CheckoutLine(product, "SKU-HANDOFF", 2, 125_000)));
+                    List.of(new CheckoutLine(product, sku, 2, 125_000)));
             attempt.selectMethod(PaymentKind.CASH);
             attempt.apply(PaymentDecision.accepted(PaymentInfo.cash(300_000, 50_000)));
             attempts.save(attempt);
