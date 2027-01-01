@@ -78,8 +78,8 @@
                     <span class="ts-muted small">Ảnh hiện tại sẽ được giữ nguyên nếu không chọn tệp mới.</span>
                 </div>
                 <div class="ts-field">
-                    <label class="ts-field__label" for="prd-image">Tệp hình ảnh (PNG, JPEG, GIF, WEBP — tối đa 1 MB)</label>
-                    <input id="prd-image" name="image" class="ts-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                    <label class="ts-field__label" for="prd-image">Tệp hình ảnh (PNG, JPEG, GIF — tối đa 1 MB)</label>
+                    <input id="prd-image" name="image" class="ts-input" type="file" accept="image/png,image/jpeg,image/gif"
                            th:required="${!editMode}">
                     <span th:if="${errors?.get('image')}" class="ts-field__error" th:text="${errors.get('image')}"></span>
                 </div>

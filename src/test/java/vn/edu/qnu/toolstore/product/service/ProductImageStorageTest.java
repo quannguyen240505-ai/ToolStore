@@ -58,6 +58,17 @@ class ProductImageStorageTest {
     }
 
     @Test
+    void rejectsWebpImage() {
+        var storage = new ProductImageStorage(tempDir.toString());
+        // Valid 1x1 lossless WEBP container (RIFF + WEBP + VP8L).
+        byte[] webp = Base64.getDecoder().decode("UklGRh4AAABXRUJQVlA4TBEAAAAvAAAAAAfQ//73v/+BiOh/AAA=");
+        var file = new MockMultipartFile("image", "sample.webp", "image/webp", webp);
+
+        var ex = assertThrows(ProductValidationException.class, () -> storage.stage(file));
+        assertTrue(ex.errors().containsKey("image"));
+    }
+
+    @Test
     void deletesStagedImageOnlyOnConfirmedRollbackAndKeepsItOnUnknownOutcome() {
         var storage = new ProductImageStorage(tempDir.toString());
 
