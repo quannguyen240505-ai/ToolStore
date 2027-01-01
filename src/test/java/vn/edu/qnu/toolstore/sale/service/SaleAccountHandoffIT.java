@@ -7,17 +7,30 @@ import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
 import java.net.http.HttpResponse;
 import java.time.Instant;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.CyclicBarrier;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.EnumSource;
+import org.aopalliance.intercept.MethodInterceptor;
+import org.springframework.aop.support.DefaultPointcutAdvisor;
+import org.springframework.aop.support.StaticMethodMatcherPointcut;
+import org.springframework.beans.factory.ObjectProvider;
+import org.springframework.beans.factory.config.BeanDefinition;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
+import org.salespointframework.order.Order.OrderIdentifier;
+import org.salespointframework.order.OrderManagement;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.salespointframework.useraccount.Password.UnencryptedPassword;
 import org.salespointframework.useraccount.UserAccount;
@@ -76,6 +89,10 @@ class SaleAccountHandoffIT {
     private static final String PASSWORD = "local-sale-handoff";
     private static final String FIRST_ACCEPTED = "X-Test-First-Accepted";
     private static final String CHECKOUT_STATE = "X-Test-Checkout-State";
+    private static final String ORDER_CODE = "X-Test-Order-Code";
+    private static final LocalDateTime METADATA_BEFORE = LocalDateTime.of(2000, 1, 1, 0, 0);
+    private static final ThreadLocal<FailureProbe> T2_FAILURE = new ThreadLocal<>();
+    private static final AtomicReference<StockRace> STOCK_RACE = new AtomicReference<>();
     private final List<UserAccountIdentifier> accounts = new ArrayList<>();
     private final List<UUID> attemptIds = new ArrayList<>();
 
@@ -205,16 +222,228 @@ class SaleAccountHandoffIT {
     }
 
     private ToolProduct saleProduct() {
+        return saleProduct(5);
+    }
+
+    private ToolProduct saleProduct(int quantity) {
         return transactions.execute(status -> {
             var created = catalog.save(new ToolProduct("SALE-" + UUID.randomUUID(), "Kìm kiểm thử",
                     125_000, "Kìm", "Cái", "Fixture", "fixture.png", null, null, null, Map.of(),
                     ProductStatus.ACTIVE));
             inventoryAccess.initializeStock(created);
             var item = inventory.findByProductIdentifier(created.getId()).orElseThrow();
-            inventory.save(item.increaseQuantity(Quantity.of(5)));
+            inventory.save(item.increaseQuantity(Quantity.of(quantity)));
+            metadata.findById(created.getId()).orElseThrow().markUpdated(METADATA_BEFORE);
             productFixtures.add(created.getId());
             return created;
         });
+    }
+
+    /** G2: lỗi được ném ngay trên luồng T2 thật, sau khi flush ghi xuống MySQL. */
+    @ParameterizedTest(name = "G2 rollback tại {0}")
+    @EnumSource(FailureStage.class)
+    void failureAtEveryWriteStageRollsBackAllEffects(FailureStage stage) throws Exception {
+        var staff = register();
+        var product = saleProduct();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId(), product.getId(), product.getSku());
+            var response = operation(browser, id, pageOf(id), "confirm", stage);
+            assertEquals(204, response.statusCode());
+            assertEquals(stage.name(), response.headers().firstValue("X-Test-Fault-Reached").orElseThrow(),
+                    "Phải thực sự đến đúng điểm lỗi, không được PASS vì lỗi ở bước trước");
+            assertEquals("FAILED", response.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            var orderId = OrderIdentifier.of(response.headers().firstValue("X-Test-Order-Id").orElseThrow());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.FAILED, attempt.getState());
+                assertNotNull(attempt.getResult());
+                assertNull(attempt.getResult().getOrderId());
+                assertEquals(0L, orderCount(id));
+                assertEquals(0L, paymentCount(orderId));
+                assertEquals(5, quantityOf(product.getId()));
+                assertEquals(METADATA_BEFORE, metadata.findById(product.getId()).orElseThrow().getUpdatedAt());
+                var cart = carts.findById(attempt.getCartId()).orElseThrow();
+                assertEquals(1, cart.getVersion());
+                assertEquals(2, cart.lines().getFirst().getQuantity());
+                assertEquals(125_000L, cart.lines().getFirst().getLastSeenUnitPriceVnd());
+            });
+            // Giao dịch đã biết rollback: lần xác nhận sau chỉ trả FAILED cũ.
+            var replay = operation(browser, id, UUID.randomUUID(), "confirm", null);
+            assertEquals("FAILED", replay.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            assertEquals(204, replay.statusCode());
+            transactions.executeWithoutResult(status -> {
+                assertEquals(0L, orderCount(id));
+                assertEquals(0L, paymentCount(orderId));
+                assertEquals(5, quantityOf(product.getId()));
+            });
+        }
+    }
+
+    /** G3: hai tài khoản/giỏ độc lập, cùng mua hết một lượng tồn cuối. */
+    @Test
+    void twoStaffCompeteForLastStockOnlyOneOrderCommits() throws Exception {
+        var staffA = register();
+        var staffB = register();
+        var product = saleProduct(2);
+        var race = new StockRace(product.getId(), new CyclicBarrier(2));
+        assertTrue(STOCK_RACE.compareAndSet(null, race));
+        try (var a = new CartSaleBrowser(port); var b = new CartSaleBrowser(port);
+                var pool = Executors.newFixedThreadPool(2)) {
+            a.login(staffA.getUsername(), PASSWORD);
+            b.login(staffB.getUsername(), PASSWORD);
+            var firstId = open(staffA, a.sessionId(), product.getId(), product.getSku());
+            var secondId = open(staffB, b.sessionId(), product.getId(), product.getSku());
+            var firstPage = pageOf(firstId);
+            var secondPage = pageOf(secondId);
+            var ready = new CountDownLatch(2);
+            var start = new CountDownLatch(1);
+            var first = pool.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return operation(a, firstId, firstPage, "confirm", null);
+            });
+            var second = pool.submit(() -> {
+                ready.countDown();
+                assertTrue(start.await(10, TimeUnit.SECONDS));
+                return operation(b, secondId, secondPage, "confirm", null);
+            });
+            assertTrue(ready.await(10, TimeUnit.SECONDS));
+            start.countDown();
+            var firstResult = first.get(40, TimeUnit.SECONDS);
+            var secondResult = second.get(40, TimeUnit.SECONDS);
+            assertEquals(204, firstResult.statusCode());
+            assertEquals(204, secondResult.statusCode());
+            assertEquals(List.of("COMPLETED", "FAILED"), java.util.stream.Stream.of(firstResult, secondResult)
+                    .map(r -> r.headers().firstValue(CHECKOUT_STATE).orElseThrow()).sorted().toList());
+
+            transactions.executeWithoutResult(status -> {
+                assertEquals(0, quantityOf(product.getId()));
+                assertEquals(1L, orderCount(firstId) + orderCount(secondId));
+                for (var id : List.of(firstId, secondId)) {
+                    var attempt = attempts.findById(id).orElseThrow();
+                    var cart = carts.findById(attempt.getCartId()).orElseThrow();
+                    if (attempt.getState() == CheckoutState.COMPLETED) {
+                        assertEquals(1L, orderCount(id));
+                        assertEquals(1L, paymentCount(attempt.getResult().getOrderId()));
+                        assertTrue(cart.lines().isEmpty());
+                    } else {
+                        assertEquals(CheckoutState.FAILED, attempt.getState());
+                        assertEquals(0L, orderCount(id));
+                        assertNull(attempt.getResult().getOrderId());
+                        assertEquals(1, cart.getVersion());
+                        assertEquals(2, cart.lines().getFirst().getQuantity());
+                    }
+                }
+                assertTrue(metadata.findById(product.getId()).orElseThrow().getUpdatedAt().isAfter(METADATA_BEFORE));
+            });
+        } finally {
+            STOCK_RACE.compareAndSet(race, null);
+        }
+    }
+
+    /** G4: bỏ kết quả T1, đăng nhập lại; tra cứu/xác nhận lặp không được tự phục hồi T2. */
+    @Test
+    void processingWithoutKnownOutcomeRemainsProcessingAcrossNewSession() throws Exception {
+        var staff = register();
+        var other = register();
+        var product = saleProduct();
+        try (var initial = new CartSaleBrowser(port); var next = new CartSaleBrowser(port);
+                var foreign = new CartSaleBrowser(port)) {
+            initial.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, initial.sessionId(), product.getId(), product.getSku());
+            acceptInRealSession(initial, id);
+            initial.logout();
+            next.login(staff.getUsername(), PASSWORD);
+            foreign.login(other.getUsername(), PASSWORD);
+            assertEquals(403, operation(foreign, id, UUID.randomUUID(), "result", null).statusCode());
+            for (var op : List.of("result", "confirm", "result")) {
+                var reply = operation(next, id, UUID.randomUUID(), op, null);
+                assertEquals(204, reply.statusCode());
+                assertEquals("PROCESSING", reply.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+                assertTrue(reply.headers().firstValue(ORDER_CODE).isEmpty());
+            }
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+            transactions.executeWithoutResult(status -> {
+                assertEquals(0L, orderCount(id));
+                assertEquals(5, quantityOf(product.getId()));
+                assertEquals(METADATA_BEFORE, metadata.findById(product.getId()).orElseThrow().getUpdatedAt());
+            });
+        }
+    }
+
+    /** G4: bỏ phản hồi xác nhận thành công, tra cứu lại từ phiên mới không tạo đơn thứ hai. */
+    @Test
+    void committedResultCanBeRecoveredWithoutRepeatingSaleAfterSessionEnds() throws Exception {
+        var staff = register();
+        var product = saleProduct();
+        try (var initial = new CartSaleBrowser(port); var next = new CartSaleBrowser(port)) {
+            initial.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, initial.sessionId(), product.getId(), product.getSku());
+            // Không dùng mã đơn từ phản hồi đầu tiên để tra cứu lại.
+            assertEquals(204, operation(initial, id, pageOf(id), "confirm", null).statusCode());
+            initial.logout();
+            next.login(staff.getUsername(), PASSWORD);
+            var recovered = operation(next, id, UUID.randomUUID(), "result", null);
+            assertEquals(204, recovered.statusCode());
+            assertEquals("COMPLETED", recovered.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            var code = recovered.headers().firstValue(ORDER_CODE).orElseThrow();
+            var replay = operation(next, id, UUID.randomUUID(), "confirm", null);
+            assertEquals(204, replay.statusCode());
+            assertEquals("COMPLETED", replay.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            assertEquals(code, replay.headers().firstValue(ORDER_CODE).orElseThrow());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(code, attempt.getResult().getOrderCode());
+                assertEquals(1L, orderCount(id));
+                assertEquals(1L, paymentCount(attempt.getResult().getOrderId()));
+                assertEquals(3, quantityOf(product.getId()));
+                assertTrue(carts.findById(attempt.getCartId()).orElseThrow().lines().isEmpty());
+            });
+        }
+    }
+
+    private long orderCount(UUID id) {
+        return entityManager.createQuery("select count(o) from ToolStoreOrder o where o.attemptId = :id",
+                Long.class).setParameter("id", id).getSingleResult();
+    }
+
+    private long paymentCount(OrderIdentifier id) {
+        return entityManager.createQuery("select count(e) from OrderPaymentEntry e where e.orderIdentifier = :id",
+                Long.class).setParameter("id", id).getSingleResult();
+    }
+
+    private int quantityOf(ProductIdentifier id) {
+        return inventory.findByProductIdentifier(id).orElseThrow().getQuantity().getAmount().intValueExact();
+    }
+
+    private HttpResponse<String> operation(CartSaleBrowser browser, UUID id, UUID page, String operation,
+            FailureStage stage) throws Exception {
+        var fields = new java.util.HashMap<>(Map.of("testAccept", id.toString(), "testPage", page.toString(),
+                "testOperation", operation));
+        if (stage != null) fields.put("testFailureStage", stage.name());
+        return browser.postForm("/account/password", fields);
+    }
+
+    private record StockRace(ProductIdentifier productId, CyclicBarrier barrier) { }
+
+    enum FailureStage { AFTER_ORDER_PERSIST, AFTER_PAYMENT, AFTER_COMPLETE, AFTER_METADATA, AFTER_CART, AFTER_RESULT }
+
+    private static final class FailureProbe {
+        private final FailureStage stage;
+        private FailureStage reached;
+        private OrderIdentifier orderId;
+
+        private FailureProbe(FailureStage stage) { this.stage = stage; }
+
+        void trigger(FailureStage current, ObjectProvider<EntityManager> managers) {
+            if (stage != current || reached != null) return;
+            assertTrue(TransactionSynchronizationManager.isActualTransactionActive());
+            // Flush trước khi ném lỗi để kiểm chứng rollback cả SQL đã thực thi.
+            managers.getObject().flush();
+            reached = current;
+            throw new IllegalStateException("Lỗi fixture T2: " + current);
+        }
     }
 
     @Test
@@ -560,9 +789,57 @@ class SaleAccountHandoffIT {
     }
 
     // Adapter HTTP chỉ trong test: gọi T1 production qua Spring proxy với ACC/session/CSRF thật.
-    // Không đăng ký endpoint xác nhận khi T2 chưa đủ dependency.
+    // Không mở route production hoặc thay đổi SecurityConfig của ACC.
     @TestConfiguration(proxyBeanMethods = false)
     static class T1Probe {
+
+        // Advisor chỉ có trong ApplicationContext test; không thêm seam hay dependency ở production.
+        @Bean
+        @org.springframework.context.annotation.Role(BeanDefinition.ROLE_INFRASTRUCTURE)
+        static DefaultPointcutAdvisor saleWriteFaultAdvisor(ObjectProvider<EntityManager> managers) {
+            var pointcut = new StaticMethodMatcherPointcut() {
+                @Override
+                public boolean matches(java.lang.reflect.Method method, Class<?> targetClass) {
+                    String name = method.getName();
+                    return (OrderManagement.class.isAssignableFrom(targetClass)
+                                    && (name.equals("payOrder") || name.equals("completeOrder")))
+                            || (InventoryStockAccess.class.isAssignableFrom(targetClass) && name.equals("recordStockChange"))
+                            || (StaffCartRepository.class.isAssignableFrom(targetClass) && name.equals("save"))
+                            || (CheckoutAttemptRepository.class.isAssignableFrom(targetClass) && name.equals("save"))
+                            || (SaleStockGuard.class.isAssignableFrom(targetClass) && name.equals("lockAndValidate"));
+                }
+            };
+            return new DefaultPointcutAdvisor(pointcut, (MethodInterceptor) invocation -> {
+                String name = invocation.getMethod().getName();
+                Object argument = invocation.getArguments()[0];
+                var race = STOCK_RACE.get();
+                if (race != null && name.equals("lockAndValidate") && argument instanceof List<?> lines
+                        && lines.stream().anyMatch(line -> line instanceof CheckoutLine item
+                                && race.productId().equals(item.getProductId()))) {
+                    // Cả hai T2 đã khóa tài khoản/giỏ/lượt riêng, chưa khóa sản phẩm.
+                    race.barrier().await(10, TimeUnit.SECONDS);
+                }
+                var fault = T2_FAILURE.get();
+                if (fault == null || fault.reached != null) return invocation.proceed();
+                if (name.equals("payOrder") && argument instanceof ToolStoreOrder order) {
+                    fault.orderId = order.getId();
+                    fault.trigger(FailureStage.AFTER_ORDER_PERSIST, managers);
+                }
+                Object result = invocation.proceed();
+                if (name.equals("payOrder") && argument instanceof ToolStoreOrder) {
+                    fault.trigger(FailureStage.AFTER_PAYMENT, managers);
+                } else if (name.equals("completeOrder") && argument instanceof ToolStoreOrder) {
+                    fault.trigger(FailureStage.AFTER_COMPLETE, managers);
+                } else if (name.equals("recordStockChange")) {
+                    fault.trigger(FailureStage.AFTER_METADATA, managers);
+                } else if (argument instanceof StaffCart cart && cart.lines().isEmpty()) {
+                    fault.trigger(FailureStage.AFTER_CART, managers);
+                } else if (argument instanceof CheckoutAttempt attempt && attempt.getState() == CheckoutState.COMPLETED) {
+                    fault.trigger(FailureStage.AFTER_RESULT, managers);
+                }
+                return result;
+            });
+        }
 
         @Bean
         WebMvcConfigurer t1Probe(AccountAccessService access, CheckoutService checkout) {
@@ -580,6 +857,29 @@ class SaleAccountHandoffIT {
                                 var current = access.requireRole(AccountRoles.STAFF);
                                 var page = new CheckoutPage(request.getSession(false).getId(),
                                         UUID.fromString(request.getParameter("testPage")));
+                                String operation = request.getParameter("testOperation");
+                                if (operation != null) {
+                                    String stage = request.getParameter("testFailureStage");
+                                    var fault = stage == null ? null : new FailureProbe(FailureStage.valueOf(stage));
+                                    try {
+                                        if (fault != null) T2_FAILURE.set(fault);
+                                        var result = switch (operation) {
+                                            case "confirm" -> checkout.confirm(current, page, UUID.fromString(id));
+                                            case "result" -> checkout.result(current, UUID.fromString(id));
+                                            default -> throw new IllegalArgumentException("Phép thử không hợp lệ");
+                                        };
+                                        response.setHeader(CHECKOUT_STATE, result.getState().name());
+                                        if (result.getOrderCode() != null) response.setHeader(ORDER_CODE, result.getOrderCode());
+                                        if (fault != null && fault.reached != null) {
+                                            response.setHeader("X-Test-Fault-Reached", fault.reached.name());
+                                            response.setHeader("X-Test-Order-Id", fault.orderId.toString());
+                                        }
+                                        response.setStatus(204);
+                                    } finally {
+                                        T2_FAILURE.remove();
+                                    }
+                                    return false;
+                                }
                                 var accepted = checkout.acceptForFinalization(current, page, UUID.fromString(id));
                                 if (accepted.acceptedContext() != null) {
                                     assertNotSame(current, accepted.acceptedContext());
@@ -603,4 +903,5 @@ class SaleAccountHandoffIT {
         }
     }
 }
+
 
