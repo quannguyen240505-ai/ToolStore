@@ -238,13 +238,19 @@ class ProductPricingIT {
         var expectedEffective = Instant.parse("2026-12-29T17:00:00Z"); // 00:00 ngày 30/12/2026+07:00
         assertEquals(expectedEffective, latestPending.getEffectiveAt());
 
-        // Sát mốc 00:00 (23:59:59.999+07:00): giá hiện hành qua API và HTTP vẫn là 100.000, giá chờ là 135.000
+        // Sát mốc 00:00 (23:59:59.999+07:00): giá hiện hành qua API và HTTP vẫn là 100.000; STAFF không thấy giá chờ
         testClock.set(expectedEffective.minusMillis(1));
         assertEquals(100_000L, catalogService.getSaleProduct(pid, testClock.instant()).unitPriceVnd());
         var detailBeforeMidnight = get(managerClient, "/products/" + pid);
         assertEquals(200, detailBeforeMidnight.statusCode());
         assertTrue(detailBeforeMidnight.body().contains("100.000 ₫"));
         assertTrue(detailBeforeMidnight.body().contains("135.000 ₫"));
+        var staffBeforeMidnight = get(staffClient, "/products/" + pid);
+        assertEquals(200, staffBeforeMidnight.statusCode());
+        assertTrue(staffBeforeMidnight.body().contains("100.000 ₫"));
+        assertFalse(staffBeforeMidnight.body().contains("135.000 ₫"));
+        assertFalse(staffBeforeMidnight.body().contains("Giá chờ áp dụng"));
+        assertFalse(staffBeforeMidnight.body().contains("Cập nhật giá"));
 
         // Đúng mốc 00:00 ngày kế tiếp: tự động áp dụng 135.000 trên cả ProductCatalogService và giao diện HTTP
         testClock.set(expectedEffective);

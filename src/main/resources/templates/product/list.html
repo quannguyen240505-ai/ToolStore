@@ -91,12 +91,17 @@
                         th:text="${#numbers.formatInteger(item.product.unitPriceVnd, 1, 'POINT') + ' ₫'}"></td>
                     <td>
                         <div class="fw-semibold" th:text="|${item.stock.quantity} ${item.unit}|"></div>
-                        <span th:if="${item.stock.status.name() == 'NORMAL'}"
-                              th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
-                        <span th:if="${item.stock.status.name() == 'LOW'}"
-                              th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
-                        <span th:if="${item.stock.status.name() == 'OUT_OF_STOCK'}"
-                              th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                        <th:block th:switch="${item.stock.status.name()}">
+                            <th:block th:case="'NORMAL'">
+                                <span th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
+                            </th:block>
+                            <th:block th:case="'LOW'">
+                                <span th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
+                            </th:block>
+                            <th:block th:case="'OUT_OF_STOCK'">
+                                <span th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                            </th:block>
+                        </th:block>
                     </td>
                     <td>
                         <span th:replace="~{fragments/components/badge :: badge(${item.product.status.name() == 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}, ${item.product.status.name() == 'ACTIVE' ? 'success' : 'neutral'})}"></span>

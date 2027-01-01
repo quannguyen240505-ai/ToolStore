@@ -128,12 +128,17 @@
                         </div>
                         <div>
                             <div class="ts-muted small">Trạng thái tồn</div>
-                            <span th:if="${view.stock.status.name() == 'NORMAL'}"
-                                  th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
-                            <span th:if="${view.stock.status.name() == 'LOW'}"
-                                  th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
-                            <span th:if="${view.stock.status.name() == 'OUT_OF_STOCK'}"
-                                  th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                            <th:block th:switch="${view.stock.status.name()}">
+                                <th:block th:case="'NORMAL'">
+                                    <span th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
+                                </th:block>
+                                <th:block th:case="'LOW'">
+                                    <span th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
+                                </th:block>
+                                <th:block th:case="'OUT_OF_STOCK'">
+                                    <span th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                                </th:block>
+                            </th:block>
                         </div>
                         <div th:if="${canManage and view.stock.threshold != null}" class="col-12">
                             <div class="ts-muted small">Ngưỡng cảnh báo</div>

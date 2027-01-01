@@ -348,18 +348,29 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI và các
   phân hệ khác. Code review và tích hợp vào `develop` đang chờ.
 
-### Review PR #27 — Ổn định kiểm thử qua `00:00` và chuẩn hóa Comment/Javadoc
+### Review PR #27 — Ổn định kiểm thử qua `00:00`, chuẩn hóa Comment/Javadoc và sửa Stock Badge UI
 
 - Bổ sung `@TestConfiguration` cô lập (`TestClock` cố định theo `Asia/Ho_Chi_Minh`)
   trong `ProductPricingIT`, thay toàn bộ mốc `Instant.now()` bằng `testClock.instant()`
   để tránh flake khi chạy qua `00:00`, đồng thời kiểm chứng chuyển giá trực tiếp
-  qua HTTP tại `23:59:59.999+07:00` và đúng `00:00:00.000+07:00` cho cả MANAGER
-  và STAFF.
+  qua HTTP tại `23:59:59.999+07:00` (cả MANAGER và STAFF: STAFF vẫn thấy giá cũ,
+  không thấy giá chờ) và đúng `00:00:00.000+07:00` cho cả MANAGER và STAFF.
+- Sửa lỗi hiển thị đồng thời 3 Stock Badge (`Bình thường`, `Tồn thấp`, `Hết hàng`)
+  trong `templates/product/list.html` và `templates/product/detail.html` bằng cách
+  chuyển điều kiện ra `<th:block th:switch>` bọc `<span th:replace>`, giữ nguyên
+  Shared Badge Component; bổ sung ca kiểm thử 3 trạng thái `NORMAL`, `LOW`,
+  `OUT_OF_STOCK` trên cả List và Detail trong `ProductCatalogIT`.
 - Chuẩn hóa toàn bộ Comment/Javadoc trong phạm vi PR #27 sang tiếng Việt, giữ
   nguyên thuật ngữ kỹ thuật tiếng Anh; giữ nguyên `account.domain.AccountRoles`
   theo thống nhất để tránh trùng lặp khi tích hợp INV.
+- Browser QA trên bản build mới (`http://127.0.0.1:8081`, MySQL 8.0.45 `toolstore_dev`
+  cô lập): xác minh trực quan trên List và Detail rằng `SP-001` (`NORMAL`, 25) chỉ
+  hiển thị 1 badge `Bình thường`, `SP-002` (`LOW`, 3) chỉ hiển thị 1 badge `Tồn thấp`,
+  `SP-003` (`OUT_OF_STOCK`, 0) chỉ hiển thị 1 badge `Hết hàng`, và luồng modal
+  **Cập nhật giá bán** (lỗi `0` trả HTTP `400` + hợp lệ `135000` ghi giá chờ
+  `135.000 ₫` hiệu lực `00:00` ngày kế tiếp, giữ nguyên giá hiện hành `120.000 ₫`).
 - Chạy lại `mvnw.cmd -Pmysql-it clean verify` (Java 25.0.2, MySQL 8.0.45 cô lập
-  `toolstore_test`, `READ_COMMITTED`): **BUILD SUCCESS, 75/75 PASS** trong
-  `01:08 min` (hoàn tất lúc `20:00:36` ngày `01/01/2027`, UTC+7), gồm **33 unit test**
-  và **42 integration test**, 0 failure, 0 error, 0 skipped.
+  `toolstore_test`, `READ_COMMITTED`): **BUILD SUCCESS, 76/76 PASS** trong
+  `01:29 min` (hoàn tất lúc `21:53:14` ngày `01/01/2027`, UTC+7), gồm **33 unit test**
+  và **43 integration test**, 0 failure, 0 error, 0 skipped.
 - JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).
