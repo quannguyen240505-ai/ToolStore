@@ -18,8 +18,8 @@ class CartSaleBoundaryTest {
     @Test
     void checkoutUsesOnlyNamedCartContracts() {
         var modules = ApplicationModules.of(ToolStoreApplication.class);
-        var cart = modules.getModuleByName("cart").orElseThrow();
-        var sale = modules.getModuleByName("sale").orElseThrow();
+        var cart = modules.getModuleByName("vn.edu.qnu.toolstore.cart").orElseThrow();
+        var sale = modules.getModuleByName("vn.edu.qnu.toolstore.sale").orElseThrow();
 
         assertFalse(cart.isOpen());
         assertFalse(sale.isOpen());
