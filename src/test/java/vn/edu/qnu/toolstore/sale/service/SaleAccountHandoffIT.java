@@ -322,20 +322,24 @@ class SaleAccountHandoffIT {
             browser.login(staff.getUsername(), PASSWORD);
             UUID id = open(staff, browser.sessionId());
             UUID page = pageOf(id);
+            // CSRF sinh lười sau đăng nhập: dùng cùng token đã khởi tạo trước
+            // để cạnh tranh đúng ở T1, không cạnh tranh lúc sinh token GET.
+            String token = browser.formToken("/account/password");
+            var fields = Map.of("testAccept", id.toString(), "testPage", page.toString());
             var start = new CountDownLatch(1);
             var first = pool.submit(() -> {
                 start.await();
-                return confirm(browser, id, page);
+                return browser.postForm("/account/password", fields, token);
             });
             var second = pool.submit(() -> {
                 start.await();
-                return confirm(browser, id, page);
+                return browser.postForm("/account/password", fields, token);
             });
             start.countDown();
             var a = first.get(40, TimeUnit.SECONDS);
             var b = second.get(40, TimeUnit.SECONDS);
-            assertEquals(204, a.statusCode());
-            assertEquals(204, b.statusCode());
+            assertEquals(204, a.statusCode(), () -> "POST A: " + a.headers().firstValue("X-Test-T1-Probe"));
+            assertEquals(204, b.statusCode(), () -> "POST B: " + b.headers().firstValue("X-Test-T1-Probe"));
             assertEquals("PROCESSING", a.headers().firstValue(CHECKOUT_STATE).orElseThrow());
             assertEquals("PROCESSING", b.headers().firstValue(CHECKOUT_STATE).orElseThrow());
             assertEquals(List.of("false", "true"), java.util.stream.Stream.of(a, b)
@@ -452,6 +456,7 @@ class SaleAccountHandoffIT {
                                 Object handler) {
                             String id = request.getParameter("testAccept");
                             if (!"POST".equals(request.getMethod()) || id == null) return true;
+                            response.setHeader("X-Test-T1-Probe", "entered");
                             try {
                                 var current = access.requireRole(AccountRoles.STAFF);
                                 var page = new CheckoutPage(request.getSession(false).getId(),

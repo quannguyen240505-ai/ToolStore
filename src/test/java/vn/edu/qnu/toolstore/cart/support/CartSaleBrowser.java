@@ -47,10 +47,20 @@ public final class CartSaleBrowser implements AutoCloseable {
     /** Gửi form thật với CSRF token lấy từ trang GET tương ứng. */
     public HttpResponse<String> postForm(String path, Map<String, String> fields)
             throws IOException, InterruptedException {
+        return postForm(path, fields, csrf(get(path)));
+    }
+
+    /** Chuẩn bị token một lần trước khi gửi các POST đồng thời trong cùng phiên. */
+    public String formToken(String path) throws IOException, InterruptedException {
+        return csrf(get(path));
+    }
+
+    public HttpResponse<String> postForm(String path, Map<String, String> fields, String token)
+            throws IOException, InterruptedException {
         String form = fields.entrySet().stream()
                 .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
                 .collect(Collectors.joining("&"));
-        return post(path, form, csrf(get(path)));
+        return post(path, form, token);
     }
 
     public void logout() throws IOException, InterruptedException {
@@ -94,3 +104,4 @@ public final class CartSaleBrowser implements AutoCloseable {
         client.close();
     }
 }
+
