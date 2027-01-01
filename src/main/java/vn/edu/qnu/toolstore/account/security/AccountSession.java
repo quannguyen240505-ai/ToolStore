@@ -125,6 +125,10 @@ public final class AccountSession {
     }
 
     private Authentication storedAuthentication() {
+        return storedAuthentication(session);
+    }
+
+    private static Authentication storedAuthentication(HttpSession session) {
         try {
             return session.getAttribute(HttpSessionSecurityContextRepository.SPRING_SECURITY_CONTEXT_KEY)
                     instanceof SecurityContext context ? context.getAuthentication() : null;
@@ -133,9 +137,35 @@ public final class AccountSession {
         }
     }
 
-    static void track(HttpSession session, SessionLifecycleService lifecycle) {
-        if (session.getAttribute(AUTHENTICATED_SESSION) == null) {
-            session.setAttribute(AUTHENTICATED_SESSION, new SessionBinding(lifecycle));
+    static void track(HttpSession session, SessionLifecycleService lifecycle, AccountSessionRegistry registry) {
+        synchronized (session) {
+            if (session.getAttribute(AUTHENTICATED_SESSION) == null) {
+                registry.add(session);
+                try {
+                    session.setAttribute(AUTHENTICATED_SESSION, new SessionBinding(lifecycle, registry));
+                } catch (IllegalStateException ex) {
+                    registry.remove(session);
+                    throw ex;
+                }
+            }
+        }
+    }
+
+    static void invalidateOlderVersion(HttpSession session, UserAccountIdentifier accountId, long version) {
+        var binding = bindingOf(session);
+        if (binding == null) {
+            return;
+        }
+        synchronized (binding) {
+            var authentication = storedAuthentication(session);
+            if (authentication != null && authentication.getPrincipal() instanceof AccountPrincipal principal
+                    && principal.id().equals(accountId) && principal.securityVersion() < version) {
+                try {
+                    session.invalidate();
+                } catch (IllegalStateException ex) {
+                    // Logout or expiration already terminated this session.
+                }
+            }
         }
     }
 
@@ -166,10 +196,12 @@ public final class AccountSession {
     private static final class SessionBinding implements HttpSessionBindingListener {
 
         private final SessionLifecycleService lifecycle;
+        private final AccountSessionRegistry registry;
         private AccountPrincipal pendingRefresh;
 
-        private SessionBinding(SessionLifecycleService lifecycle) {
+        private SessionBinding(SessionLifecycleService lifecycle, AccountSessionRegistry registry) {
             this.lifecycle = lifecycle;
+            this.registry = registry;
         }
 
         @Override
@@ -180,6 +212,7 @@ public final class AccountSession {
                 session.getCreationTime();
             } catch (IllegalStateException expired) {
                 // Tomcat unbinds attributes during invalidation after marking the session invalid.
+                registry.remove(session);
                 lifecycle.onSessionEnded(session.getId());
             }
         }
