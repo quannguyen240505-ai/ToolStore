@@ -144,7 +144,7 @@ class AccountAdminController {
         var rows = accounts.listManagedAccounts();
         model.addAttribute("rows", rows);
         model.addAttribute("userName", owner.fullName());
-        model.addAttribute("links", Map.of("account", PATH));
+        model.addAttribute("links", Map.of("products", "/products", "account", PATH));
         return rows;
     }
 

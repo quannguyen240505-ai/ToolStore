@@ -1,0 +1,164 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Chi tiết sản phẩm', ${role}, 'products', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div th:attr="inert=${dialog != null ? 'inert' : null}">
+        <div class="d-flex flex-wrap gap-3 align-items-start justify-content-between mb-4">
+            <div>
+                <h1>Chi tiết sản phẩm</h1>
+                <p class="ts-muted mb-0" th:text="|SKU: ${view.product.sku}|"></p>
+            </div>
+            <div class="d-flex flex-wrap gap-2">
+                <a class="ts-button ts-button--secondary" th:href="@{/products}">Quay lại danh sách</a>
+                <a th:if="${canManage}" class="ts-button ts-button--secondary"
+                   th:href="@{/products/{id}/edit(id=${view.product.productId})}">Chỉnh sửa thông tin</a>
+                <a th:if="${canManage and view.product.status.name() == 'ACTIVE'}"
+                   class="ts-button ts-button--secondary"
+                   th:href="@{/products/{id}/deactivate(id=${view.product.productId})}">Ngừng kinh doanh</a>
+                <a th:if="${canManage and view.product.status.name() == 'INACTIVE'}"
+                   class="ts-button ts-button--primary"
+                   th:href="@{/products/{id}/activate(id=${view.product.productId})}">Kích hoạt</a>
+            </div>
+        </div>
+
+        <div th:if="${message}" class="mb-3"
+             th:insert="~{fragments/components/alert :: alert(${message}, 'success')}"></div>
+        <div th:if="${problem}" class="mb-3"
+             th:insert="~{fragments/components/alert :: alert(${problem}, 'danger')}"></div>
+
+        <div class="row g-4">
+            <div class="col-12 col-lg-8">
+                <div class="ts-panel d-grid gap-4">
+                    <div class="d-flex flex-wrap gap-4 align-items-center">
+                        <img th:src="@{/products/{id}/image(id=${view.product.productId})}"
+                             th:alt="${view.product.name}" width="116" height="116"
+                             class="rounded border object-fit-cover flex-shrink-0">
+                        <div class="d-grid gap-2">
+                            <h2 class="mb-0" th:text="${view.product.name}"></h2>
+                            <p class="ts-muted mb-0" th:text="|${view.toolType} · ${view.unit}|"></p>
+                            <div>
+                                <span th:replace="~{fragments/components/badge :: badge(${view.product.status.name() == 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}, ${view.product.status.name() == 'ACTIVE' ? 'success' : 'neutral'})}"></span>
+                            </div>
+                        </div>
+                    </div>
+
+                    <hr class="my-0">
+
+                    <div>
+                        <h3 class="h5 mb-3">Thông tin sản phẩm</h3>
+                        <div class="row row-cols-1 row-cols-sm-2 g-3">
+                            <div>
+                                <div class="ts-muted small">SKU</div>
+                                <div class="fw-semibold" th:text="${view.product.sku}"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Đơn vị tính</div>
+                                <div class="fw-semibold" th:text="${view.unit}"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Loại dụng cụ</div>
+                                <div class="fw-semibold" th:text="${view.toolType}"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Kích thước</div>
+                                <div class="fw-semibold" th:text="${view.dimension != null ? view.dimension : '—'}"></div>
+                            </div>
+                            <div>
+                                <div class="ts-muted small">Thương hiệu</div>
+                                <div class="fw-semibold" th:text="${view.brand != null ? view.brand : '—'}"></div>
+                            </div>
+                            <div class="col-12">
+                                <div class="ts-muted small">Công dụng</div>
+                                <div class="fw-semibold" th:text="${view.usage}"></div>
+                            </div>
+                            <div class="col-12">
+                                <div class="ts-muted small">Mô tả</div>
+                                <div th:text="${view.description != null ? view.description : '—'}"></div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div th:if="${!view.specifications.isEmpty()}">
+                        <hr class="mt-0 mb-3">
+                        <h3 class="h5 mb-3">Thông số kỹ thuật</h3>
+                        <div class="row row-cols-1 row-cols-sm-2 g-3">
+                            <div th:each="entry : ${view.specifications}">
+                                <div class="ts-muted small" th:text="${entry.key}"></div>
+                                <div class="fw-semibold" th:text="${entry.value}"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="col-12 col-lg-4 d-grid gap-4 align-content-start">
+                <div class="ts-panel d-grid gap-2">
+                    <h3 class="h5 mb-0">Giá bán</h3>
+                    <div class="ts-muted small">Giá hiện hành</div>
+                    <div class="fs-3 fw-bold"
+                         th:text="${#numbers.formatInteger(view.product.unitPriceVnd, 1, 'POINT') + ' ₫'}"></div>
+                </div>
+
+                <div class="ts-panel d-grid gap-3">
+                    <h3 class="h5 mb-0">Thông tin tồn kho</h3>
+                    <div class="row row-cols-2 g-3">
+                        <div>
+                            <div class="ts-muted small">Số lượng hiện có</div>
+                            <div class="fw-semibold" th:text="|${view.stock.quantity} ${view.unit}|"></div>
+                        </div>
+                        <div>
+                            <div class="ts-muted small">Trạng thái tồn</div>
+                            <span th:if="${view.stock.status.name() == 'NORMAL'}"
+                                  th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
+                            <span th:if="${view.stock.status.name() == 'LOW'}"
+                                  th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
+                            <span th:if="${view.stock.status.name() == 'OUT_OF_STOCK'}"
+                                  th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                        </div>
+                        <div th:if="${canManage and view.stock.threshold != null}" class="col-12">
+                            <div class="ts-muted small">Ngưỡng cảnh báo</div>
+                            <div class="fw-semibold" th:text="|${view.stock.threshold} ${view.unit}|"></div>
+                        </div>
+                    </div>
+                    <p th:if="${view.product.status.name() == 'INACTIVE'}" class="ts-muted small mb-0">
+                        Ngừng kinh doanh: không cảnh báo nhập thêm; tồn kho và ngưỡng được giữ nguyên.
+                    </p>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <th:block th:if="${dialog == 'deactivate' or dialog == 'activate'}">
+        <div class="modal d-block ts-modal" tabindex="-1" role="dialog" aria-modal="true"
+             aria-labelledby="product-status-dialog-title">
+            <div class="modal-dialog modal-dialog-centered">
+                <div class="modal-content">
+                    <div class="modal-header">
+                        <h2 class="modal-title" id="product-status-dialog-title"
+                            th:text="${dialog == 'deactivate' ? 'Ngừng kinh doanh sản phẩm' : 'Kích hoạt sản phẩm'}"></h2>
+                        <a th:href="@{/products/{id}(id=${view.product.productId})}" class="btn-close" aria-label="Đóng"></a>
+                    </div>
+                    <div class="modal-body d-grid gap-3">
+                        <p class="mb-0" th:text="|${view.product.sku} · ${view.product.name}|"></p>
+                        <p th:if="${dialog == 'deactivate'}" class="ts-muted mb-0">
+                            Sản phẩm không còn được bán hoặc nhập thêm. Không xóa thông tin, số lượng tồn hoặc ngưỡng cảnh báo.
+                        </p>
+                        <p th:if="${dialog == 'activate'}" class="ts-muted mb-0">
+                            Sản phẩm sẽ xuất hiện lại trong danh mục kinh doanh. Cảnh báo tồn kho được đánh giá lại theo tồn và ngưỡng hiện tại.
+                        </p>
+                        <form method="post" class="d-flex flex-wrap gap-2 justify-content-end"
+                              th:action="@{/products/{id}/{action}(id=${view.product.productId},action=${dialog})}">
+                            <a class="ts-button ts-button--secondary"
+                               th:href="@{/products/{id}(id=${view.product.productId})}">Hủy</a>
+                            <button th:replace="~{fragments/components/button :: button(${dialog == 'deactivate' ? 'Ngừng kinh doanh' : 'Kích hoạt'}, 'primary', 'submit', false)}"></button>
+                        </form>
+                    </div>
+                </div>
+            </div>
+        </div>
+        <div class="modal-backdrop show"></div>
+    </th:block>
+</section>
+</body>
+</html>

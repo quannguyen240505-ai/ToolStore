@@ -108,6 +108,14 @@ Khi khởi tạo DEV mới, cung cấp đồng thời `TOOLSTORE_OWNER_USERNAME`
 và `TOOLSTORE_OWNER_PASSWORD` qua cấu hình môi trường cục bộ. Khởi tạo lặp lại
 giữ nguyên OWNER hiện có. Gỡ các biến khởi tạo sau khi tài khoản đã sẵn sàng.
 Xem [kế hoạch và ma trận truy vết Issue #6](docs/ACC_ACCOUNT_MANAGEMENT.md).
+
+**Danh mục sản phẩm PRD:** OWNER/MANAGER quản lý sản phẩm, hình ảnh ngoài JAR
+và trạng thái kinh doanh (`ACTIVE`/`INACTIVE`) tại `/products`; STAFF xem và tìm
+kiếm sản phẩm đang kinh doanh (kể cả tồn 0, không xem ngưỡng cảnh báo).
+Giao kèo liên phân hệ `ProductCatalogService`, `ProductSnapshot`, `ProductStatus`
+đặt tại `vn.edu.qnu.toolstore.product` (không phụ thuộc `inventory`).
+Cập nhật giá bán hiệu lực từ 00:00 ngày kế tiếp thuộc phạm vi Issue #8.
+Xem [kế hoạch và ma trận truy vết Issue #7](docs/PRD_PRODUCT_CATALOG.md).
 Các URL nghiệp vụ chưa triển khai vẫn bị từ chối.
 
 **Shared configuration:** Clock dùng Asia/Ho_Chi_Minh; JVM khi chạy main
