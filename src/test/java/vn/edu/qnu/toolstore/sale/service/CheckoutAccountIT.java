@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -45,6 +46,7 @@ import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
 import vn.edu.qnu.toolstore.sale.domain.PaymentDecision;
 import vn.edu.qnu.toolstore.sale.domain.PaymentInfo;
@@ -96,6 +98,45 @@ class CheckoutAccountIT {
                 users.get(id).ifPresent(users::delete);
             }
         });
+    }
+
+    @Test
+    void explicitEndRequiresMatchingOwnerSessionAndPageAndPreservesCart() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        var stranger = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port); var second = new CartSaleBrowser(port);
+                var outsider = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            second.login(staff.getUsername(), PASSWORD);
+            outsider.login(stranger.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            var command = Map.of("testEnd", id.toString(), "testPage", page.toString());
+            assertEquals(403, outsider.postForm("/account/password", command).statusCode());
+            assertEquals(403, second.postForm("/account/password", command).statusCode());
+            assertEquals(403, browser.postForm("/account/password", Map.of(
+                    "testEnd", id.toString(), "testPage", UUID.randomUUID().toString())).statusCode());
+            assertAttempt(id, CheckoutState.OPEN, true);
+
+            assertEquals(204, browser.postForm("/account/password", command).statusCode());
+            assertAttempt(id, CheckoutState.ENDED, false);
+            assertEquals(409, browser.postForm("/account/password", command).statusCode());
+            assertAttempt(id, CheckoutState.ENDED, false);
+        }
+    }
+
+    @Test
+    void explicitEndCannotCancelAcceptedCheckout() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            acceptFixture(staff, id);
+            assertEquals(409, browser.postForm("/account/password", Map.of(
+                    "testEnd", id.toString(), "testPage", page.toString())).statusCode());
+            assertAttempt(id, CheckoutState.PROCESSING, true);
+        }
     }
 
     @Test
@@ -267,6 +308,21 @@ class CheckoutAccountIT {
                         @Override
                         public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
                                 Object handler) throws Exception {
+                            // Chỉ probe test nhận lệnh POST có CSRF; không mở route production.
+                            if ("POST".equals(request.getMethod()) && request.getParameter("testEnd") != null) {
+                                try {
+                                    var context = access.requireRole(AccountRoles.STAFF);
+                                    var page = new CheckoutPage(request.getSession(false).getId(),
+                                            UUID.fromString(request.getParameter("testPage")));
+                                    checkout.end(context, page, UUID.fromString(request.getParameter("testEnd")));
+                                    response.setStatus(204);
+                                } catch (AccessDeniedException ex) {
+                                    response.sendError(403);
+                                } catch (IllegalStateException ex) {
+                                    response.sendError(409);
+                                }
+                                return false;
+                            }
                             String id = request.getHeader(RESULT_REQUEST);
                             if (id == null) return true;
                             try {

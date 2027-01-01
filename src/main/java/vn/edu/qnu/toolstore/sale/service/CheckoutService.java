@@ -9,10 +9,14 @@ import org.springframework.security.access.AccessDeniedException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
 import vn.edu.qnu.toolstore.account.domain.AccountRoles;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
 import vn.edu.qnu.toolstore.sale.domain.SaleResult;
 import vn.edu.qnu.toolstore.sale.repository.CheckoutAttemptRepository;
@@ -50,6 +54,52 @@ public class CheckoutService {
             case COMPLETED, FAILED -> Objects.requireNonNull(attempt.getResult(), "Thiếu kết quả đã lưu");
             case OPEN, PROCESSING, ENDED -> SaleResult.status(attempt.getAttemptId(), attempt.getState());
         };
+    }
+
+    /** MC-SALE-05: chủ động kết thúc OPEN, không thay đổi giỏ hay lượt đã tiếp nhận. */
+    @Transactional
+    public void end(AccountContext ctx, CheckoutPage page, UUID id) {
+        var attempt = lockPageAttempt(ctx, page, id);
+        attempt.end();
+        attempts.save(attempt);
+    }
+
+    // Dùng context mới từ phiên hiện hành, tuyệt đối không dùng context T2 cho thao tác HTTP.
+    private CheckoutAttempt lockPageAttempt(AccountContext ctx, CheckoutPage page, UUID id) {
+        var current = access.requireRole(AccountRoles.STAFF);
+        if (ctx == null || page == null || !current.id().equals(ctx.id())
+                || !current.role().equals(ctx.role()) || current.securityVersion() != ctx.securityVersion()
+                || ctx.mustChangePassword() || !page.sessionId().equals(currentSessionId())) {
+            throw new AccessDeniedException("Không có quyền thao tác lượt thanh toán");
+        }
+
+        access.recheckForWrite(current);
+        var candidate = attempts.findById(Objects.requireNonNull(id))
+                .filter(value -> current.id().equals(value.getOwnerId()))
+                .orElseThrow(() -> new AccessDeniedException("Không có quyền thao tác lượt thanh toán"));
+        var cartId = candidate.getCartId();
+        carts.lockByOwner(current.id()).filter(value -> cartId.equals(value.getCartId()))
+                .orElseThrow(() -> new IllegalStateException("Không tìm thấy giỏ của lượt thanh toán"));
+        var attempt = attempts.lockById(id);
+        if (!current.id().equals(attempt.getOwnerId()) || !cartId.equals(attempt.getCartId())
+                || !page.sessionId().equals(attempt.getSessionId())
+                || !page.pageId().equals(attempt.getPageId())) {
+            throw new AccessDeniedException("Không có quyền thao tác lượt thanh toán");
+        }
+        if (attempt.getState() != CheckoutState.OPEN) {
+            throw new IllegalStateException("Lượt thanh toán không còn mở");
+        }
+        return attempt;
+    }
+
+    private static String currentSessionId() {
+        if (RequestContextHolder.getRequestAttributes() instanceof ServletRequestAttributes attributes) {
+            var session = attributes.getRequest().getSession(false);
+            if (session != null) {
+                return session.getId();
+            }
+        }
+        throw new AccessDeniedException("Phiên đăng nhập không hợp lệ");
     }
 
     // MC-SALE-05: nhận session ID từ SessionEndedEvent tin cậy, không phải từ request.

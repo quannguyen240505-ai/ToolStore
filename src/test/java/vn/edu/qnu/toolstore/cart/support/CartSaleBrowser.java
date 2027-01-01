@@ -11,6 +11,8 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.time.Duration;
+import java.util.Map;
+import java.util.stream.Collectors;
 import java.util.regex.Pattern;
 
 /** HTTP fixture dùng phiên đăng nhập ACC thật; không đăng ký controller trong production. */
@@ -40,6 +42,15 @@ public final class CartSaleBrowser implements AutoCloseable {
     public HttpResponse<String> probe(String header, String value) throws IOException, InterruptedException {
         return client.send(request("/account/password").header(header, value).GET().build(),
                 HttpResponse.BodyHandlers.ofString());
+    }
+
+    /** Gửi form thật với CSRF token lấy từ trang GET tương ứng. */
+    public HttpResponse<String> postForm(String path, Map<String, String> fields)
+            throws IOException, InterruptedException {
+        String form = fields.entrySet().stream()
+                .map(entry -> encode(entry.getKey()) + "=" + encode(entry.getValue()))
+                .collect(Collectors.joining("&"));
+        return post(path, form, csrf(get(path)));
     }
 
     public void logout() throws IOException, InterruptedException {
