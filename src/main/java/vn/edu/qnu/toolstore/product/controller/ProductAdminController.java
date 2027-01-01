@@ -28,6 +28,7 @@ import vn.edu.qnu.toolstore.product.ProductNotFoundException;
 import vn.edu.qnu.toolstore.product.ProductStatus;
 import vn.edu.qnu.toolstore.product.dto.EditProductCommand;
 import vn.edu.qnu.toolstore.product.dto.NewProductCommand;
+import vn.edu.qnu.toolstore.product.service.PriceService;
 import vn.edu.qnu.toolstore.product.service.ProductAdminService;
 import vn.edu.qnu.toolstore.product.service.ProductBrowseService;
 import vn.edu.qnu.toolstore.product.service.ProductStateException;
@@ -40,11 +41,14 @@ class ProductAdminController {
     private final AccountAccessService access;
     private final ProductAdminService admin;
     private final ProductBrowseService browse;
+    private final PriceService pricing;
 
-    ProductAdminController(AccountAccessService access, ProductAdminService admin, ProductBrowseService browse) {
+    ProductAdminController(AccountAccessService access, ProductAdminService admin, ProductBrowseService browse,
+            PriceService pricing) {
         this.access = access;
         this.admin = admin;
         this.browse = browse;
+        this.pricing = pricing;
     }
 
     @GetMapping("/new")
@@ -142,7 +146,9 @@ class ProductAdminController {
     String statusDialog(@PathVariable String id, @PathVariable String action, Model model) {
         var account = access.requireRole(AccountRoles.MANAGER);
         ProductWebSupport.populateLayout(model, account);
-        model.addAttribute("view", browse.getDetail(ProductIdentifier.of(id)));
+        var pid = ProductIdentifier.of(id);
+        model.addAttribute("view", browse.getDetail(pid));
+        model.addAttribute("priceView", pricing.quote(pid));
         model.addAttribute("dialog", action);
         return "product/detail";
     }

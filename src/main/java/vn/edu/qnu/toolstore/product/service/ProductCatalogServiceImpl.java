@@ -25,9 +25,11 @@ class ProductCatalogServiceImpl implements ProductCatalogService, InventoryProdu
             Comparator.comparing(ProductIdentifier::toString);
 
     private final ToolProductCatalog catalog;
+    private final PriceService pricing;
 
-    ProductCatalogServiceImpl(ToolProductCatalog catalog) {
+    ProductCatalogServiceImpl(ToolProductCatalog catalog, PriceService pricing) {
         this.catalog = catalog;
+        this.pricing = pricing;
     }
 
     @Override
@@ -47,8 +49,7 @@ class ProductCatalogServiceImpl implements ProductCatalogService, InventoryProdu
     public ProductSnapshot getSaleProduct(ProductIdentifier pid, Instant asOf) {
         Objects.requireNonNull(asOf, "asOf must not be null");
         var product = requireProduct(pid);
-        // Issue #8 will resolve scheduled PriceChange records at asOf; Issue #7 uses the initial VND price.
-        long priceVnd = product.initialPriceVnd();
+        long priceVnd = pricing.resolveForProduct(product, asOf);
         return new ProductSnapshot(product.getId(), product.getSku(), product.getName(), product.getStatus(),
                 priceVnd, asOf);
     }

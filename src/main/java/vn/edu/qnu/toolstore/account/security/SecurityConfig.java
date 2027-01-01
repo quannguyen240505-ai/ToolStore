@@ -51,9 +51,9 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/account", "/account/*/edit", "/account/*/lock",
                                 "/account/*/unlock", "/account/*/role", "/account/*/reset").hasRole("OWNER")
                         .requestMatchers(HttpMethod.GET, "/products/new", "/products/*/edit",
-                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                                "/products/*/activate", "/products/*/deactivate", "/products/*/price").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.POST, "/products", "/products/*/edit",
-                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                                "/products/*/activate", "/products/*/deactivate", "/products/*/price").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/products", "/products/*", "/products/*/image").authenticated()
                         .requestMatchers(HttpMethod.GET, "/inventory").hasAnyRole("OWNER", "MANAGER", "STAFF")
                         .anyRequest().denyAll())
