@@ -1,0 +1,8 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="messages">
+    <div th:if="${successMessage != null}">
+        <div th:replace="~{fragments/components/alert :: alert(${successMessage},'success')}"></div>
+    </div>
+    <div th:if="${actionError != null}">
+        <div th:replace="~{fragments/components/alert :: alert(${actionError},'danger')}"></div>
+    </div>
+</th:block>

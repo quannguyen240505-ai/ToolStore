@@ -1,6 +1,7 @@
 package vn.edu.qnu.toolstore.integration;
 
 import java.io.ByteArrayOutputStream;
+import java.io.IOException;
 import java.net.CookieManager;
 import java.net.URI;
 import java.net.URLEncoder;
@@ -10,6 +11,7 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.Base64;
@@ -34,14 +36,18 @@ import org.salespointframework.useraccount.UserAccountManagement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
 import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.domain.AccountProfile;
 import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
+import vn.edu.qnu.toolstore.config.StoreTimeConfiguration;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.product.repository.PriceChangeRepository;
 import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
@@ -53,13 +59,16 @@ import static org.junit.jupiter.api.Assertions.*;
  * Kiểm thử hồi quy tổng hợp và liên phân hệ ACC/PRD/INV trên MySQL 8.0.45 thật (Issue #18).
  * Xác minh vòng đời sản phẩm–tồn kho–ngưỡng–cảnh báo, thu hồi phiên/đổi vai trò xuyên module
  * và các trường hợp ngoại lệ về tìm kiếm nâng cao, cập nhật thông tin kèm giá chờ và kiểm tra ảnh.
+ * Dùng {@link Clock} cố định theo múi giờ cửa hàng để tránh lệ thuộc mốc 00:00 khi kiểm thử giá chờ.
  */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
-@Import(TestDatabaseGuard.class)
+@Import({TestDatabaseGuard.class, AccPrdRegressionIT.FixedClockConfig.class})
 class AccPrdRegressionIT {
 
+    // Mốc chuẩn 29/12/2026 14:00:00+07:00, cố định để kiểm thử giá chờ không bị ảnh hưởng qua 00:00.
+    private static final Instant FIXED_TIME = Instant.parse("2026-12-29T07:00:00Z");
     private static final String PASSWORD = "fixture-reg-password";
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
     private static final Pattern TEMP_CREDENTIAL = Pattern.compile("id=\"temporary-credential\"[^>]*value=\"([^\"]+)\"");
@@ -85,33 +94,46 @@ class AccPrdRegressionIT {
     @Autowired JdbcTemplate jdbc;
 
     @AfterEach
-    void cleanFixtures() {
-        for (var pid : productFixtures) {
-            transactions.executeWithoutResult(status -> {
-                jdbc.update("DELETE FROM price_change WHERE product_id = ?", pid.toString());
-                catalog.findById(pid).ifPresent(p -> imageFixtures.add(p.getImagePath()));
-                metadata.deleteById(pid);
-                inventory.findByProductIdentifier(pid).ifPresent(inventory::delete);
-                catalog.findById(pid).ifPresent(catalog::delete);
-            });
-        }
-        productFixtures.clear();
-        for (var path : imageFixtures) {
-            try {
-                if (path != null && !path.isBlank()) {
-                    Files.deleteIfExists(Path.of(storageLocation).resolve("products").resolve(path));
-                }
-            } catch (Exception ignored) {
+    void cleanFixtures() throws IOException {
+        IOException cleanupFailure = null;
+        try {
+            for (var pid : productFixtures) {
+                transactions.executeWithoutResult(status -> {
+                    jdbc.update("DELETE FROM price_change WHERE product_id = ?", pid.toString());
+                    catalog.findById(pid).ifPresent(p -> imageFixtures.add(p.getImagePath()));
+                    metadata.deleteById(pid);
+                    inventory.findByProductIdentifier(pid).ifPresent(inventory::delete);
+                    catalog.findById(pid).ifPresent(catalog::delete);
+                });
             }
+            productFixtures.clear();
+
+            for (var path : imageFixtures) {
+                if (path != null && !path.isBlank()) {
+                    try {
+                        Files.deleteIfExists(Path.of(storageLocation).resolve("products").resolve(path));
+                    } catch (IOException ex) {
+                        if (cleanupFailure == null) {
+                            cleanupFailure = ex;
+                        } else {
+                            cleanupFailure.addSuppressed(ex);
+                        }
+                    }
+                }
+            }
+            imageFixtures.clear();
+        } finally {
+            for (var uid : userFixtures) {
+                transactions.executeWithoutResult(status -> {
+                    jdbc.update("DELETE FROM account_profile WHERE account_id = ?", uid.toString());
+                    users.get(uid).ifPresent(users::delete);
+                });
+            }
+            userFixtures.clear();
         }
-        imageFixtures.clear();
-        for (var uid : userFixtures) {
-            transactions.executeWithoutResult(status -> {
-                jdbc.update("DELETE FROM account_profile WHERE account_id = ?", uid.toString());
-                users.get(uid).ifPresent(users::delete);
-            });
+        if (cleanupFailure != null) {
+            throw cleanupFailure;
         }
-        userFixtures.clear();
     }
 
     @Test
@@ -125,7 +147,7 @@ class AccPrdRegressionIT {
                 var staffBrowser = login(staff)) {
 
             // 1. Tạo sản phẩm mới qua PRD -> khởi tạo tồn 0, ngưỡng 5 qua InventoryStockAccess
-            var sku = "REG-INV-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            var sku = uniqueSku("REG-INV");
             var productName = "Máy khoan hồi quy " + sku.substring(8);
             var pid = createProductViaHttp(managerBrowser, sku, productName, "Máy khoan",
                     "Cái", "Khoan tường", "450000", "ACTIVE", "12 inch", "Công suất: 650W");
@@ -196,7 +218,7 @@ class AccPrdRegressionIT {
     void enforcesRoleDowngradeAndPasswordResetRestrictionsAcrossAccPrdAndInv() throws Exception {
         var owner = register(AccountRoles.OWNER, "Chủ Phân Quyền", false);
         var target = register(AccountRoles.MANAGER, "Quản Lý Sẽ Hạ Quyền", false);
-        var pid = createSeededProduct(owner, "REG-SEC-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase());
+        var pid = createSeededProduct(owner, uniqueSku("REG-SEC"));
 
         try (var ownerBrowser = login(owner);
                 var targetOldSession = login(target)) {
@@ -226,36 +248,44 @@ class AccPrdRegressionIT {
                 assertEquals(403, staffSession.get("/inventory?view=alert").statusCode());
                 assertEquals(403, staffSession.get("/account").statusCode());
 
-                // 3. OWNER nâng lại MANAGER rồi đặt lại mật khẩu -> thu hồi phiên cũ và khóa nghiệp vụ cho tới khi đổi mật khẩu tạm (ACC-14/15)
+                // 3. OWNER nâng lại MANAGER -> phiên STAFF cũ bị thu hồi; mở phiên MANAGER mới hợp lệ rồi đặt lại mật khẩu (ACC-14/15)
                 var restoreRoleDialog = ownerBrowser.get("/account/" + target.getId() + "/role");
                 assertEquals(302, ownerBrowser.postForm("/account/" + target.getId() + "/role",
                         Map.of("role", "MANAGER"), restoreRoleDialog).statusCode());
-
-                var resetDialog = ownerBrowser.get("/account/" + target.getId() + "/reset");
-                var resetResp = ownerBrowser.postForm("/account/" + target.getId() + "/reset", Map.of(), resetDialog);
-                assertEquals(200, resetResp.statusCode());
-                var credMatcher = TEMP_CREDENTIAL.matcher(resetResp.body());
-                assertTrue(credMatcher.find(), "Phải trả mật khẩu tạm một lần sau reset");
-                String tempPassword = credMatcher.group(1);
-
                 assertRedirect("/login?expired", staffSession.get("/products"));
 
-                try (var tempSession = new Browser()) {
-                    assertRedirect("/", tempSession.login(target.getUsername(), tempPassword));
-                    assertRedirect("/account/password?restricted", tempSession.get("/products"));
-                    assertRedirect("/account/password?restricted", tempSession.get("/products/new"));
-                    assertRedirect("/account/password?restricted", tempSession.get("/products/" + pid + "/price"));
-                    assertRedirect("/account/password?restricted", tempSession.get("/inventory"));
+                try (var managerSession = login(target)) {
+                    assertEquals(200, managerSession.get("/products/new").statusCode());
+                    assertEquals(200, managerSession.get("/inventory?view=alert").statusCode());
 
-                    // Sau khi đổi mật khẩu tạm thành công -> khôi phục quyền MANAGER trên PRD và INV
-                    String finalPass = "NewMgrPass#2027";
-                    var pwPage = tempSession.get("/account/password");
-                    assertEquals(200, pwPage.statusCode());
-                    assertRedirect("/?passwordChanged", tempSession.postForm("/account/password",
-                            Map.of("current", tempPassword, "newPassword", finalPass, "confirmation", finalPass), pwPage));
-                    assertEquals(200, tempSession.get("/products/new").statusCode());
-                    assertEquals(200, tempSession.get("/products/" + pid + "/price").statusCode());
-                    assertEquals(200, tempSession.get("/inventory?view=alert").statusCode());
+                    var resetDialog = ownerBrowser.get("/account/" + target.getId() + "/reset");
+                    var resetResp = ownerBrowser.postForm("/account/" + target.getId() + "/reset", Map.of(), resetDialog);
+                    assertEquals(200, resetResp.statusCode());
+                    var credMatcher = TEMP_CREDENTIAL.matcher(resetResp.body());
+                    assertTrue(credMatcher.find(), "Phải trả mật khẩu tạm một lần sau reset");
+                    String tempPassword = credMatcher.group(1);
+
+                    // Phiên MANAGER đang hoạt động bị thu hồi ngay sau khi đặt lại mật khẩu
+                    assertRedirect("/login?expired", managerSession.get("/products"));
+                    assertRedirect("/login?expired", managerSession.get("/inventory?view=alert"));
+
+                    try (var tempSession = new Browser()) {
+                        assertRedirect("/", tempSession.login(target.getUsername(), tempPassword));
+                        assertRedirect("/account/password?restricted", tempSession.get("/products"));
+                        assertRedirect("/account/password?restricted", tempSession.get("/products/new"));
+                        assertRedirect("/account/password?restricted", tempSession.get("/products/" + pid + "/price"));
+                        assertRedirect("/account/password?restricted", tempSession.get("/inventory"));
+
+                        // Sau khi đổi mật khẩu tạm thành công -> khôi phục quyền MANAGER trên PRD và INV
+                        String finalPass = "NewMgrPass#2027";
+                        var pwPage = tempSession.get("/account/password");
+                        assertEquals(200, pwPage.statusCode());
+                        assertRedirect("/?passwordChanged", tempSession.postForm("/account/password",
+                                Map.of("current", tempPassword, "newPassword", finalPass, "confirmation", finalPass), pwPage));
+                        assertEquals(200, tempSession.get("/products/new").statusCode());
+                        assertEquals(200, tempSession.get("/products/" + pid + "/price").statusCode());
+                        assertEquals(200, tempSession.get("/inventory?view=alert").statusCode());
+                    }
                 }
             }
         }
@@ -266,8 +296,8 @@ class AccPrdRegressionIT {
         var manager = register(AccountRoles.MANAGER, "Quản Lý Ngoại Lệ", false);
 
         try (var browser = login(manager)) {
-            var skuWithSpecs = "REG-EX1-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
-            var skuNoOptional = "REG-EX2-" + UUID.randomUUID().toString().substring(0, 6).toUpperCase();
+            var skuWithSpecs = uniqueSku("REG-EX1");
+            var skuNoOptional = uniqueSku("REG-EX2");
 
             var pidWithSpecs = createProductViaHttp(browser, skuWithSpecs, "Tua vít có thông số", "Tua vít",
                     "Cái", "Vặn ốc", "85000", "ACTIVE", "150mm", "Đầu vít: PH2");
@@ -318,11 +348,12 @@ class AccPrdRegressionIT {
             Path productsDir = Path.of(storageLocation).resolve("products");
             long filesBefore = countFiles(productsDir);
             var createForm = browser.get("/products/new");
-            var webpFields = buildCreateFields("REG-WEBP-1", "Sản phẩm ảnh WEBP", "Búa", "Cái",
+            var webpSku = uniqueSku("REG-WEBP");
+            var webpFields = buildCreateFields(webpSku, "Sản phẩm ảnh WEBP", "Búa", "Cái",
                     "Đóng đinh", "120000", "ACTIVE", "", "");
             var webpResp = browser.postMultipart("/products", webpFields, VALID_WEBP, "sample.webp", "image/webp", createForm);
             assertEquals(400, webpResp.statusCode());
-            assertTrue(catalog.findBySkuIgnoreCase("REG-WEBP-1").isEmpty());
+            assertTrue(catalog.findBySkuIgnoreCase(webpSku).isEmpty());
             assertEquals(filesBefore, countFiles(productsDir));
 
             // 5. Ảnh sản phẩm trả về header Cache-Control: no-store
@@ -386,6 +417,10 @@ class AccPrdRegressionIT {
         var browser = new Browser();
         assertRedirect("/", browser.login(account.getUsername(), PASSWORD));
         return browser;
+    }
+
+    private static String uniqueSku(String prefix) {
+        return prefix + "-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
     }
 
     private static long countFiles(Path dir) throws Exception {
@@ -486,5 +521,16 @@ class AccPrdRegressionIT {
 
     private URI uri(String path) {
         return URI.create("http://127.0.0.1:" + port + path);
+    }
+
+    /** Cấu hình test-only cố định {@link Clock} theo giờ cửa hàng để kiểm thử giá chờ ổn định qua mốc 00:00. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class FixedClockConfig {
+
+        @Bean
+        @Primary
+        Clock regressionTestClock() {
+            return Clock.fixed(FIXED_TIME, StoreTimeConfiguration.STORE_ZONE);
+        }
     }
 }
