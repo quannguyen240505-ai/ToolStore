@@ -1,5 +1,6 @@
 package vn.edu.qnu.toolstore.cart.service;
 
+import org.springframework.modulith.NamedInterface;
 import java.time.Clock;
 import java.time.Instant;
 import java.util.Map;
@@ -22,6 +23,7 @@ import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
 import vn.edu.qnu.toolstore.product.ProductCatalogService;
 
 @Service
+@NamedInterface(name = "service", propagate = false)
 public class CartService {
 
     private final AccountAccessService access;

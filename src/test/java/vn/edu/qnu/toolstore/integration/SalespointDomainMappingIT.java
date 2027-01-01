@@ -6,6 +6,7 @@ import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneId;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -25,7 +26,6 @@ import org.salespointframework.order.Order;
 import org.salespointframework.order.Order.OrderIdentifier;
 import org.salespointframework.order.OrderCompletionFailure;
 import org.salespointframework.order.OrderManagement;
-import org.salespointframework.payment.Cash;
 import org.salespointframework.quantity.Quantity;
 import org.salespointframework.useraccount.Password.UnencryptedPassword;
 import org.salespointframework.useraccount.Role;
@@ -50,23 +50,30 @@ import vn.edu.qnu.toolstore.inventory.repository.InventoryLockRepository;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.inventory.repository.StockReceiptRepository;
 import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
-import vn.edu.qnu.toolstoremapping.MappingAccountProfile;
-import vn.edu.qnu.toolstoremapping.MappingCartLine;
-import vn.edu.qnu.toolstoremapping.MappingCheckoutAttempt;
-import vn.edu.qnu.toolstoremapping.MappingPaymentInfo;
-import vn.edu.qnu.toolstoremapping.MappingPriceChange;
-import vn.edu.qnu.toolstoremapping.MappingStaffCart;
-import vn.edu.qnu.toolstoremapping.MappingSimulatedTransferMethod;
-import vn.edu.qnu.toolstoremapping.MappingToolProduct;
-import vn.edu.qnu.toolstoremapping.MappingToolProductCatalog;
-import vn.edu.qnu.toolstoremapping.MappingToolStoreOrder;
+import vn.edu.qnu.toolstore.account.domain.AccountProfile;
+import vn.edu.qnu.toolstore.cart.domain.CartLine;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
+import vn.edu.qnu.toolstore.sale.domain.PaymentDecision;
+import vn.edu.qnu.toolstore.sale.domain.PaymentKind;
+import vn.edu.qnu.toolstore.sale.domain.SaleResult;
+import vn.edu.qnu.toolstore.sale.domain.PaymentInfo;
+import vn.edu.qnu.toolstore.product.domain.PriceChange;
+import vn.edu.qnu.toolstore.product.repository.PriceChangeRepository;
+import vn.edu.qnu.toolstore.cart.domain.StaffCart;
+import vn.edu.qnu.toolstore.sale.domain.SimulatedTransferMethod;
+import vn.edu.qnu.toolstore.product.domain.ToolProduct;
+import vn.edu.qnu.toolstore.product.ProductStatus;
+import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
+import vn.edu.qnu.toolstore.sale.domain.ToolStoreOrder;
 import static org.junit.jupiter.api.Assertions.*;
 
 @SpringBootTest(classes = ToolStoreApplication.class,
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
-@Import({DomainMappingConfiguration.class, TestDatabaseGuard.class})
+@Import(TestDatabaseGuard.class)
 class SalespointDomainMappingIT {
 
     private static final Instant NOW = Instant.parse("2026-12-29T03:00:00Z");
@@ -77,7 +84,8 @@ class SalespointDomainMappingIT {
     @Autowired PlatformTransactionManager transactionManager;
     @Autowired JdbcTemplate jdbc;
     @Autowired UserAccountManagement users;
-    @Autowired MappingToolProductCatalog products;
+    @Autowired ToolProductCatalog products;
+    @Autowired PriceChangeRepository prices;
     @Autowired UniqueInventory<UniqueInventoryItem> inventory;
     @Autowired OrderManagement<Order> orders;
     @Autowired Accountancy accountancy;
@@ -101,15 +109,19 @@ class SalespointDomainMappingIT {
             entityManager.clear();
 
             var user = users.get(fixture.userId()).orElseThrow();
-            var profile = entityManager.find(MappingAccountProfile.class, fixture.userId());
-            assertEquals(user.getId(), profile.getAccount().getId());
+            var profile = entityManager.find(AccountProfile.class, fixture.userId());
+            // Kiểm tra quan hệ @MapsId/@OneToOne bằng mapping thật, không mở thêm getter production.
+            var linkedAccount = entityManager.createQuery(
+                    "select p.account from AccountProfile p where p.accountId = :id", UserAccount.class)
+                    .setParameter("id", fixture.userId()).getSingleResult();
+            assertEquals(user.getId(), linkedAccount.getId());
             assertTrue(user.hasRole(Role.of("STAFF")));
             assertTrue(user.isEnabled());
-            assertTrue(profile.isMustChangePassword());
-            assertEquals("Mapping fixture", profile.getFullName());
+            assertTrue(profile.mustChangePassword());
+            assertEquals("Mapping fixture", profile.fullName());
             profile.revokeSessions();
             var product = products.findById(fixture.productId()).orElseThrow();
-            assertInstanceOf(MappingToolProduct.class, entityManager.find(Product.class, fixture.productId()));
+            assertInstanceOf(ToolProduct.class, entityManager.find(Product.class, fixture.productId()));
             assertEquals(fixture.sku(), product.getSku());
             assertEquals("8 inch", product.getSpecifications().get("size"));
             assertEquals(Money.of(150_000, "VND"), product.getPrice());
@@ -117,7 +129,7 @@ class SalespointDomainMappingIT {
             assertEquals(10, stock(fixture.productId()));
             entityManager.flush();
             entityManager.clear();
-            assertEquals(1, entityManager.find(MappingAccountProfile.class, fixture.userId()).getSecurityVersion());
+            assertEquals(1, entityManager.find(AccountProfile.class, fixture.userId()).securityVersion());
         });
     }
 
@@ -127,14 +139,14 @@ class SalespointDomainMappingIT {
             Instant midnight = NOW.atZone(STORE_ZONE).toLocalDate().plusDays(1)
                     .atStartOfDay(STORE_ZONE).toInstant();
             assertEquals(Instant.parse("2026-12-29T17:00:00Z"), midnight);
-            entityManager.persist(new MappingPriceChange(fixture.productId(), 1, 120_000,
-                    fixture.userId(), NOW, midnight));
-            entityManager.persist(new MappingPriceChange(fixture.productId(), 2, 125_000,
-                    fixture.userId(), NOW.plusSeconds(60), midnight));
+            entityManager.persist(new PriceChange(fixture.productId(), 1, 120_000,
+                    fixture.userId(), "Mapping fixture", NOW, midnight));
+            entityManager.persist(new PriceChange(fixture.productId(), 2, 125_000,
+                    fixture.userId(), "Mapping fixture", NOW.plusSeconds(60), midnight));
             entityManager.flush();
             entityManager.clear();
-            assertTrue(effectivePrice(fixture.productId(), midnight.minusSeconds(1)).isEmpty());
-            assertEquals(125_000, effectivePrice(fixture.productId(), midnight).getFirst().getPriceVnd());
+            assertTrue(prices.latestEffective(fixture.productId(), midnight.minusSeconds(1)).isEmpty());
+            assertEquals(125_000, prices.latestEffective(fixture.productId(), midnight).orElseThrow().getPriceVnd());
             assertEquals(Money.of(150_000, "VND"), products.findById(fixture.productId()).orElseThrow().getPrice());
         });
     }
@@ -174,13 +186,13 @@ class SalespointDomainMappingIT {
     @Test
     void nativeOrderPersistsLockedHistoryAndListenerDecreasesStockExactlyOnce() {
         rollbackFixture(fixture -> {
-            var cart = entityManager.find(MappingStaffCart.class, fixture.cartId());
-            assertEquals(2, cart.getLines().getFirst().getQuantity());
-            assertEquals(fixture.productId(), cart.getLines().getFirst().getProductId());
+            var cart = entityManager.find(StaffCart.class, fixture.cartId());
+            assertEquals(2, cart.lines().getFirst().getQuantity());
+            assertEquals(fixture.productId(), cart.lines().getFirst().getProductId());
 
             // Confirmed snapshot is intentionally different from the current catalog price.
             var order = createOrder(fixture, 2);
-            var managed = (MappingToolStoreOrder) orders.save(order);
+            var managed = (ToolStoreOrder) orders.save(order);
             assertTrue(orders.payOrder(managed));
             assertEquals(10, stock(fixture.productId()), "Payment alone must not decrement stock");
             orders.completeOrder(managed);
@@ -188,12 +200,18 @@ class SalespointDomainMappingIT {
             metadata.lockById(fixture.productId()).orElseThrow().markUpdated(LOCAL_NOW.plusHours(1));
             assertEquals(8, stock(fixture.productId()), "Metadata update must not decrement stock again");
             cart.clear();
-            entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId()).complete();
+            var attempt = entityManager.find(CheckoutAttempt.class, fixture.attemptId());
+            attempt.accept(0);
+            attempt.complete(SaleResult.completed(attempt.getAttemptId(), managed.getId(), managed.getOrderCode()));
             entityManager.flush();
             entityManager.clear();
 
-            var stored = assertInstanceOf(MappingToolStoreOrder.class, orders.get(managed.getId()).orElseThrow());
+            var stored = assertInstanceOf(ToolStoreOrder.class, orders.get(managed.getId()).orElseThrow());
             assertTrue(stored.isCompleted());
+            assertEquals("M03_TOOL_STORE_ORDER", jdbc.queryForObject(
+                    "SELECT dtype FROM orders WHERE sale_order_code = ?", String.class, stored.getOrderCode()));
+            assertEquals("Mapping fixture", stored.getSellerNameSnapshot());
+            assertEquals(NOW, stored.getSoldAt());
             assertEquals(fixture.attemptId(), stored.getAttemptId());
             assertEquals(order.getOrderCode(), stored.getOrderCode());
             assertEquals(Money.of(240_000, "VND"), stored.getTotal());
@@ -201,16 +219,38 @@ class SalespointDomainMappingIT {
                     .getProductIdentifier());
             assertEquals("Locked tool name", stored.getOrderLines().stream().findFirst().orElseThrow()
                     .getProductName());
-            assertEquals(fixture.sku(), stored.details().getFirst().getSkuSnapshot());
-            assertEquals(120_000, stored.details().getFirst().getUnitPriceVnd());
+            assertEquals(fixture.sku(), stored.getLineDetails().getFirst().getSku());
+            assertEquals(120_000, stored.getLineDetails().getFirst().getUnitPriceVnd());
             assertEquals(250_000L, stored.getPaymentInfo().getCashGivenVnd());
             assertEquals(10_000L, stored.getPaymentInfo().getChangeVnd());
             assertEquals(1, accountancy.findAll(OrderPaymentEntry.class).stream().filter(e -> e.belongsTo(stored)).count());
             assertEquals(Money.of(150_000, "VND"), products.findById(fixture.productId()).orElseThrow().getPrice());
-            assertTrue(entityManager.find(MappingStaffCart.class, fixture.cartId()).getLines().isEmpty());
-            assertEquals(MappingCheckoutAttempt.State.COMPLETED,
-                    entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId()).getState());
+            assertTrue(entityManager.find(StaffCart.class, fixture.cartId()).lines().isEmpty());
+            assertEquals(CheckoutState.COMPLETED,
+                    entityManager.find(CheckoutAttempt.class, fixture.attemptId()).getState());
             assertEquals(8, stock(fixture.productId()));
+        });
+    }
+
+    @Test
+    void existingOrderDiscriminatorCheckAcceptsProductionOrderAndRejectsUnknownType() {
+        rollbackFixture(fixture -> {
+            var order = orders.save(createOrder(fixture, 2));
+            entityManager.flush();
+            var code = ((ToolStoreOrder) order).getOrderCode();
+            // Kiểm CHECK thật của MySQL, không sửa DDL. Mã discriminator ngoài hierarchy phải bị từ chối.
+            assertEquals("M03_TOOL_STORE_ORDER", jdbc.queryForObject(
+                    "SELECT dtype FROM orders WHERE sale_order_code = ?", String.class, code));
+            var failure = assertThrows(org.springframework.dao.DataAccessException.class, () ->
+                    jdbc.update("UPDATE orders SET dtype = ? WHERE sale_order_code = ?", "INVALID_ORDER", code));
+            boolean checkViolation = false;
+            for (Throwable cause = failure; cause != null; cause = cause.getCause()) {
+                if (cause instanceof java.sql.SQLException sql && sql.getErrorCode() == 3819) {
+                    checkViolation = true;
+                    break;
+                }
+            }
+            assertTrue(checkViolation, "MySQL phải từ chối bằng CHECK constraint (3819)");
         });
     }
 
@@ -219,19 +259,18 @@ class SalespointDomainMappingIT {
         rollbackFixture(fixture -> {
             var code = "DH-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8)
                     .toUpperCase(java.util.Locale.ROOT);
-            var draft = new MappingToolStoreOrder(fixture.userId(), code, fixture.attemptId(),
-                    "Mapping fixture", NOW, MappingPaymentInfo.transfer("TRANSFER-FIXTURE"));
-            draft.addLockedLine(fixture.productId(), fixture.sku(), "Locked tool name", 2, 120_000);
-            draft.setPaymentMethod(new MappingSimulatedTransferMethod());
-            var order = (MappingToolStoreOrder) orders.save(draft);
+            var draft = new ToolStoreOrder(fixture.attemptId(), code, fixture.userId(),
+                    "Mapping fixture", NOW, PaymentInfo.transfer("TRANSFER-FIXTURE"));
+            draft.addLockedLine(new CheckoutLine(fixture.productId(), fixture.sku(), 2, 120_000), "Locked tool name");
+            var order = (ToolStoreOrder) orders.save(draft);
             assertTrue(orders.payOrder(order));
             orders.completeOrder(order);
             entityManager.flush();
             entityManager.clear();
 
-            var saved = assertInstanceOf(MappingToolStoreOrder.class, orders.get(order.getId()).orElseThrow());
-            assertInstanceOf(MappingSimulatedTransferMethod.class, saved.getPaymentMethod());
-            assertEquals("BANK_TRANSFER", saved.getPaymentInfo().getMethod());
+            var saved = assertInstanceOf(ToolStoreOrder.class, orders.get(order.getId()).orElseThrow());
+            assertInstanceOf(SimulatedTransferMethod.class, saved.getPaymentMethod());
+            assertEquals(PaymentKind.BANK_TRANSFER, saved.getPaymentInfo().getMethod());
             assertEquals("TRANSFER-FIXTURE", saved.getPaymentInfo().getTransferCode());
             assertNull(saved.getPaymentInfo().getCashGivenVnd());
             assertNull(saved.getPaymentInfo().getChangeVnd());
@@ -246,39 +285,39 @@ class SalespointDomainMappingIT {
         assertNotNull(fixture);
         try {
             transactions.executeWithoutResult(status -> {
-                var attempt = entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId());
-                attempt.accept();
+                var attempt = entityManager.find(CheckoutAttempt.class, fixture.attemptId());
+                attempt.accept(0);
             });
             // T1 committed; start a new transaction to simulate T2.
             var orderId = new OrderIdentifier[1];
             assertThrows(InjectedFailure.class, () -> transactions.executeWithoutResult(status -> {
-                var attempt = entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId(),
+                var attempt = entityManager.find(CheckoutAttempt.class, fixture.attemptId(),
                         LockModeType.PESSIMISTIC_WRITE);
-                assertEquals(MappingCheckoutAttempt.State.PROCESSING, attempt.getState());
+                assertEquals(CheckoutState.PROCESSING, attempt.getState());
                 inventoryLocks.lockByProductIds(List.of(fixture.productId()));
-                var order = (MappingToolStoreOrder) orders.save(createOrder(fixture, 2));
+                var order = (ToolStoreOrder) orders.save(createOrder(fixture, 2));
                 orderId[0] = order.getId();
                 assertTrue(orders.payOrder(order));
                 orders.completeOrder(order);
                 assertEquals(8, stock(fixture.productId()));
                 metadata.lockById(fixture.productId()).orElseThrow().markUpdated(LOCAL_NOW.plusHours(1));
-                entityManager.find(MappingStaffCart.class, fixture.cartId()).clear();
-                attempt.complete();
+                entityManager.find(StaffCart.class, fixture.cartId()).clear();
+                attempt.complete(SaleResult.completed(attempt.getAttemptId(), order.getId(), order.getOrderCode()));
                 entityManager.flush();
                 throw new InjectedFailure();
             }));
 
             transactions.executeWithoutResult(status -> {
-                assertEquals(MappingCheckoutAttempt.State.PROCESSING,
-                        entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId()).getState());
+                assertEquals(CheckoutState.PROCESSING,
+                        entityManager.find(CheckoutAttempt.class, fixture.attemptId()).getState());
                 assertFalse(orders.contains(orderId[0]));
                 assertEquals(0L, entityManager.createQuery("""
                         select count(e) from OrderPaymentEntry e where e.orderIdentifier = :orderId
                         """, Long.class).setParameter("orderId", orderId[0]).getSingleResult());
                 assertEquals(10, stock(fixture.productId()));
                 assertEquals(LOCAL_NOW, metadata.findById(fixture.productId()).orElseThrow().getUpdatedAt());
-                assertEquals(2, entityManager.find(MappingStaffCart.class, fixture.cartId())
-                        .getLines().getFirst().getQuantity());
+                assertEquals(2, entityManager.find(StaffCart.class, fixture.cartId())
+                        .lines().getFirst().getQuantity());
             });
         } finally {
             cleanup(fixture);
@@ -292,7 +331,7 @@ class SalespointDomainMappingIT {
         try {
             var orderId = new OrderIdentifier[1];
             assertThrows(OrderCompletionFailure.class, () -> transactions.executeWithoutResult(status -> {
-                var order = (MappingToolStoreOrder) orders.save(createOrder(fixture, 11));
+                var order = (ToolStoreOrder) orders.save(createOrder(fixture, 11));
                 orderId[0] = order.getId();
                 assertTrue(orders.payOrder(order));
                 orders.completeOrder(order);
@@ -415,7 +454,7 @@ class SalespointDomainMappingIT {
             assertTrue(hasConstraintViolation(failure), "Expected a database uniqueness constraint failure");
             transactions.executeWithoutResult(status -> {
                 assertEquals(0L, entityManager.createQuery("""
-                        select count(o) from MappingToolStoreOrder o where o.attemptId = :attemptId
+                        select count(o) from ToolStoreOrder o where o.attemptId = :attemptId
                         """, Long.class).setParameter("attemptId", fixture.attemptId()).getSingleResult());
                 assertEquals(10, stock(fixture.productId()));
             });
@@ -428,14 +467,6 @@ class SalespointDomainMappingIT {
     void inventoryLockRequiresExistingTransaction() {
         assertThrows(IllegalTransactionStateException.class,
                 () -> inventoryLocks.lockByProductIds(List.of(ProductIdentifier.of("not-persisted"))));
-    }
-
-    private List<MappingPriceChange> effectivePrice(ProductIdentifier productId, Instant asOf) {
-        return entityManager.createQuery("""
-                select p from MappingPriceChange p where p.productId = :productId and p.effectiveAt <= :asOf
-                order by p.effectiveAt desc, p.revision desc
-                """, MappingPriceChange.class).setParameter("productId", productId)
-                .setParameter("asOf", asOf).setMaxResults(1).getResultList();
     }
 
     private void rollbackFixture(Consumer<Fixture> check) {
@@ -452,26 +483,32 @@ class SalespointDomainMappingIT {
         String key = UUID.randomUUID().toString();
         var user = users.create("m03-" + key, UnencryptedPassword.of("fixture-only-" + key),
                 key + "@example.invalid", Role.of("STAFF"));
-        entityManager.persist(new MappingAccountProfile(user, "Mapping fixture", key, NOW));
-        var product = products.save(new MappingToolProduct("M03-" + key, "Current tool name", 150_000));
+        entityManager.persist(AccountProfile.forNewAccount(user, "Mapping fixture", key, NOW));
+        var product = products.save(new ToolProduct("M03-" + key, "Current tool name", 150_000,
+                "Kìm", "Cái", "Fixture", "fixture.png", null, null, "8 inch",
+                Map.of("size", "8 inch"), ProductStatus.ACTIVE));
         inventory.save(new UniqueInventoryItem(product, Quantity.of(10)));
         metadata.save(new InventoryMetadata(product.getId(), LOCAL_NOW));
-        var cart = new MappingStaffCart(user.getId(),
-                new MappingCartLine(product.getId(), product.getSku(), 2, 120_000));
+        var cart = new StaffCart(user.getId());
+        cart.put(new CartLine(product.getId(), product.getSku(), 2, 120_000));
         entityManager.persist(cart);
-        var attempt = new MappingCheckoutAttempt(cart.getCartId(), NOW, 240_000);
+        var attempt = new CheckoutAttempt(cart.getCartId(), user.getId(), "m03-session-" + key,
+                UUID.randomUUID(), NOW, cart.getVersion(),
+                List.of(new CheckoutLine(product.getId(), product.getSku(), 2, 120_000)));
+        attempt.selectMethod(PaymentKind.CASH);
+        attempt.apply(PaymentDecision.accepted(PaymentInfo.cash(250_000, 10_000)));
         entityManager.persist(attempt);
         entityManager.flush();
         return new Fixture(user.getId(), product.getId(), product.getSku(), cart.getCartId(), attempt.getAttemptId());
     }
 
-    private MappingToolStoreOrder createOrder(Fixture fixture, int quantity) {
+    private ToolStoreOrder createOrder(Fixture fixture, int quantity) {
         var code = "DH-" + UUID.randomUUID().toString().replace("-", "").substring(0, 8).toUpperCase(java.util.Locale.ROOT);
         long total = Math.multiplyExact(120_000L, quantity);
-        var order = new MappingToolStoreOrder(fixture.userId(), code, fixture.attemptId(),
-                "Mapping fixture", NOW, MappingPaymentInfo.cash(total + 10_000, 10_000));
-        order.addLockedLine(fixture.productId(), fixture.sku(), "Locked tool name", quantity, 120_000);
-        order.setPaymentMethod(Cash.CASH);
+        var order = new ToolStoreOrder(fixture.attemptId(), code, fixture.userId(),
+                "Mapping fixture", NOW, PaymentInfo.cash(total + 10_000, 10_000));
+        order.addLockedLine(new CheckoutLine(fixture.productId(), fixture.sku(), quantity, 120_000),
+                "Locked tool name");
         return order;
     }
 
@@ -482,9 +519,9 @@ class SalespointDomainMappingIT {
     private void cleanup(Fixture fixture) {
         transactions.executeWithoutResult(status -> {
             // Delete only rows created by this committed fixture, never reset the schema.
-            entityManager.remove(entityManager.find(MappingCheckoutAttempt.class, fixture.attemptId()));
-            entityManager.remove(entityManager.find(MappingStaffCart.class, fixture.cartId()));
-            entityManager.remove(entityManager.find(MappingAccountProfile.class, fixture.userId()));
+            entityManager.remove(entityManager.find(CheckoutAttempt.class, fixture.attemptId()));
+            entityManager.remove(entityManager.find(StaffCart.class, fixture.cartId()));
+            entityManager.remove(entityManager.find(AccountProfile.class, fixture.userId()));
             metadata.deleteById(fixture.productId());
             inventory.delete(inventory.findByProductIdentifier(fixture.productId()).orElseThrow());
             entityManager.flush();
@@ -520,3 +557,4 @@ class SalespointDomainMappingIT {
     private static class InjectedFailure extends RuntimeException {
     }
 }
+

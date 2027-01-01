@@ -21,18 +21,16 @@ import org.springframework.context.annotation.Import;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.IllegalTransactionStateException;
 import org.springframework.transaction.annotation.Transactional;
-import vn.edu.qnu.toolstore.integration.DomainMappingConfiguration;
-import vn.edu.qnu.toolstoremapping.MappingToolProduct;
+import vn.edu.qnu.toolstore.product.domain.ToolProduct;
+import vn.edu.qnu.toolstore.product.ProductStatus;
+import java.util.Map;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
-@Import({
-    DomainMappingConfiguration.class,
-    TestDatabaseGuard.class
-})
+@Import(TestDatabaseGuard.class)
 class InventoryServiceIT {
 
     @Autowired InventoryService service;
@@ -139,10 +137,11 @@ class InventoryServiceIT {
     }
 
     private Product createProduct() {
-        var product = new MappingToolProduct(
+        var product = new ToolProduct(
                 "INV-" + UUID.randomUUID(),
                 "Sản phẩm kiểm thử tồn kho",
-                10000
+                10000, "Kìm", "Cái", "Fixture", "fixture.png", null, null, null,
+                Map.of(), ProductStatus.ACTIVE
         );
 
         entityManager.persist(product);
@@ -156,3 +155,4 @@ class InventoryServiceIT {
                 .getQuantity().getAmount().intValueExact();
     }
 }
+

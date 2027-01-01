@@ -1,5 +1,6 @@
 package vn.edu.qnu.toolstore.cart.domain;
 
+import org.springframework.modulith.NamedInterface;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
@@ -19,6 +20,7 @@ import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 
 @Entity
 @Table(name = "staff_cart")
+@NamedInterface(name = "domain", propagate = false)
 public class StaffCart {
 
     @Id
@@ -104,3 +106,4 @@ public class StaffCart {
         return -1;
     }
 }
+
