@@ -8,6 +8,7 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
@@ -45,8 +46,11 @@ import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
 import vn.edu.qnu.toolstore.sale.domain.PaymentDecision;
+import vn.edu.qnu.toolstore.sale.domain.PaymentCommand;
+import vn.edu.qnu.toolstore.sale.domain.PaymentInput;
 import vn.edu.qnu.toolstore.sale.domain.PaymentInfo;
 import vn.edu.qnu.toolstore.sale.domain.PaymentKind;
 import vn.edu.qnu.toolstore.sale.repository.CheckoutAttemptRepository;
@@ -96,6 +100,121 @@ class CheckoutAccountIT {
                 users.get(id).ifPresent(users::delete);
             }
         });
+    }
+
+    @Test
+    void cashRetryAndMethodChangeKeepConfirmedSnapshotAndCart() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+
+            var shortCash = browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testCash", "200000"));
+            assertEquals(204, shortCash.statusCode());
+            assertEquals("50000", shortCash.headers().firstValue("X-Test-Shortfall").orElseThrow());
+            assertEquals("250000", shortCash.headers().firstValue("X-Test-Total").orElseThrow());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getPayment());
+                assertEquals(PaymentKind.CASH, attempt.getSelectedMethod());
+            });
+
+            var invalid = browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testCash", "-1"));
+            assertEquals(204, invalid.statusCode());
+            assertTrue(invalid.headers().firstValue("X-Test-Shortfall").isEmpty());
+            var exact = browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testCash", "250000"));
+            assertEquals(204, exact.statusCode());
+            assertEquals("0", exact.headers().firstValue("X-Test-Change").orElseThrow());
+
+            var switched = browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testMethod", "BANK_TRANSFER"));
+            assertEquals(204, switched.statusCode());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                var cart = carts.findById(attempt.getCartId()).orElseThrow();
+                assertEquals(PaymentKind.BANK_TRANSFER, attempt.getSelectedMethod());
+                assertNull(attempt.getPayment());
+                assertEquals(Instant.parse("2026-12-31T16:59:59Z"), attempt.getConfirmedAt());
+                assertEquals(250_000L, attempt.getTotalVnd());
+                assertEquals(1, cart.getVersion());
+                assertEquals(125_000L, cart.lines().getFirst().getLastSeenUnitPriceVnd());
+                assertEquals(2, cart.lines().getFirst().getQuantity());
+            });
+
+            // Không có simulator production: lỗi kỹ thuật không được tự ghi nhận thành công hay kết thúc lượt.
+            assertEquals(409, browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testTransfer", "true")).statusCode());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getPayment());
+            });
+        }
+    }
+
+    @Test
+    void paymentCannotChangeAcceptedCheckoutOrCrossPageOrSession() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port); var otherSession = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            otherSession.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            var command = Map.of("testPay", id.toString(), "testPage", page.toString(), "testCash", "999999");
+            assertEquals(403, otherSession.postForm("/account/password", command).statusCode());
+            assertEquals(403, browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", UUID.randomUUID().toString(),
+                    "testCash", "999999")).statusCode());
+            acceptFixture(staff, id);
+            assertEquals(409, browser.postForm("/account/password", command).statusCode());
+            assertAttempt(id, CheckoutState.PROCESSING, true);
+            transactions.executeWithoutResult(status ->
+                    assertEquals(300_000L, attempts.findById(id).orElseThrow().getPayment().getCashGivenVnd()));
+        }
+    }
+
+    @Test
+    void explicitEndRequiresMatchingOwnerSessionAndPageAndPreservesCart() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        var stranger = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port); var second = new CartSaleBrowser(port);
+                var outsider = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            second.login(staff.getUsername(), PASSWORD);
+            outsider.login(stranger.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            var command = Map.of("testEnd", id.toString(), "testPage", page.toString());
+            assertEquals(403, outsider.postForm("/account/password", command).statusCode());
+            assertEquals(403, second.postForm("/account/password", command).statusCode());
+            assertEquals(403, browser.postForm("/account/password", Map.of(
+                    "testEnd", id.toString(), "testPage", UUID.randomUUID().toString())).statusCode());
+            assertAttempt(id, CheckoutState.OPEN, true);
+
+            assertEquals(204, browser.postForm("/account/password", command).statusCode());
+            assertAttempt(id, CheckoutState.ENDED, false);
+            assertEquals(409, browser.postForm("/account/password", command).statusCode());
+            assertAttempt(id, CheckoutState.ENDED, false);
+        }
+    }
+
+    @Test
+    void explicitEndCannotCancelAcceptedCheckout() throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            acceptFixture(staff, id);
+            assertEquals(409, browser.postForm("/account/password", Map.of(
+                    "testEnd", id.toString(), "testPage", page.toString())).statusCode());
+            assertAttempt(id, CheckoutState.PROCESSING, true);
+        }
     }
 
     @Test
@@ -267,6 +386,50 @@ class CheckoutAccountIT {
                         @Override
                         public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
                                 Object handler) throws Exception {
+                            // Chỉ probe test nhận lệnh POST có CSRF; không mở route production.
+                            if ("POST".equals(request.getMethod()) && request.getParameter("testEnd") != null) {
+                                try {
+                                    var context = access.requireRole(AccountRoles.STAFF);
+                                    var page = new CheckoutPage(request.getSession(false).getId(),
+                                            UUID.fromString(request.getParameter("testPage")));
+                                    checkout.end(context, page, UUID.fromString(request.getParameter("testEnd")));
+                                    response.setStatus(204);
+                                } catch (AccessDeniedException ex) {
+                                    response.sendError(403);
+                                } catch (IllegalStateException ex) {
+                                    response.sendError(409);
+                                }
+                                return false;
+                            }
+                            if ("POST".equals(request.getMethod()) && request.getParameter("testPay") != null) {
+                                try {
+                                    var context = access.requireRole(AccountRoles.STAFF);
+                                    var page = new CheckoutPage(request.getSession(false).getId(),
+                                            UUID.fromString(request.getParameter("testPage")));
+                                    var attemptId = UUID.fromString(request.getParameter("testPay"));
+                                    var selected = request.getParameter("testMethod");
+                                    var cmd = selected != null
+                                            ? PaymentCommand.select(attemptId, PaymentKind.valueOf(selected))
+                                            : PaymentCommand.submit(attemptId,
+                                                    request.getParameter("testTransfer") != null
+                                                            ? PaymentInput.transfer()
+                                                            : PaymentInput.cash(request.getParameter("testCash")));
+                                    var view = checkout.payment(context, page, cmd);
+                                    response.setHeader("X-Test-Total", Long.toString(view.totalVnd()));
+                                    if (view.shortfallVnd() != null) {
+                                        response.setHeader("X-Test-Shortfall", view.shortfallVnd().toString());
+                                    }
+                                    if (view.payment() != null && view.payment().getChangeVnd() != null) {
+                                        response.setHeader("X-Test-Change", view.payment().getChangeVnd().toString());
+                                    }
+                                    response.setStatus(204);
+                                } catch (AccessDeniedException ex) {
+                                    response.sendError(403);
+                                } catch (IllegalStateException ex) {
+                                    response.sendError(409);
+                                }
+                                return false;
+                            }
                             String id = request.getHeader(RESULT_REQUEST);
                             if (id == null) return true;
                             try {
