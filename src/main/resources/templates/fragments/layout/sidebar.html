@@ -13,7 +13,13 @@
             <th:block th:replace="~{fragments/layout/nav-item :: item('products','Sản phẩm',${active},${links},${preview})}"></th:block>
             <th:block th:replace="~{fragments/layout/nav-item :: item('inventory','Tồn kho',${active},${links},${preview})}"></th:block>
             <th:block th:if="${role != 'STAFF'}">
-                <th:block th:replace="~{fragments/layout/nav-item :: item('receipts','Lịch sử nhập hàng',${active},${links},${preview})}"></th:block>
+                <a th:if="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item" th:href="@{/inventory/receipts}"
+                   th:attr="aria-current=${active == 'receipts' ? 'page' : null}">
+                    <svg th:replace="~{fragments/components/icon :: icon('history')}"></svg><span>Lịch sử nhập hàng</span>
+                </a>
+                <span th:unless="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item" aria-disabled="true">
+                    <svg th:replace="~{fragments/components/icon :: icon('history')}"></svg><span>Lịch sử nhập hàng</span>
+                </span>
             </th:block>
             <th:block th:replace="~{fragments/layout/nav-item :: item('orders','Đơn hàng',${active},${links},${preview})}"></th:block>
         </th:block>

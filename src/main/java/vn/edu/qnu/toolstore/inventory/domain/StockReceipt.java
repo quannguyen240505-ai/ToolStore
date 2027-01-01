@@ -34,6 +34,8 @@ public class StockReceipt {
     @AttributeOverride(name = "userAccountId", column = @Column(name = "entered_by", nullable = false))
     private UserAccountIdentifier enteredBy;
 
+    private String enteredByName;
+
     private LocalDateTime receivedAt;
     private String note;
 
@@ -66,6 +68,17 @@ public class StockReceipt {
 
     public UserAccountIdentifier getEnteredBy() {
         return enteredBy;
+    }
+
+    public String getEnteredByName() {
+        return enteredByName;
+    }
+
+    /** Ghi người thực hiện xác nhận, giữ nguyên sau khi hoàn tất. */
+    public void recordActor(UserAccountIdentifier actor, String name) {
+        requireDraft();
+        enteredBy = Objects.requireNonNull(actor);
+        enteredByName = Objects.requireNonNull(name);
     }
 
     public LocalDateTime getReceivedAt() {
@@ -114,7 +127,13 @@ public class StockReceipt {
         this.note = note;
     }
 
-    // Called only within the receiving transaction after acquiring the stock locks.
+    /** Lưu tên và SKU tại thời điểm nhập, không phụ thuộc các lần sửa Catalog sau đó. */
+    public void recordProduct(ProductIdentifier pid, String sku, String name) {
+        requireDraft();
+        requireLine(pid).recordProduct(sku, name);
+    }
+
+    // Chỉ gọi trong Transaction xác nhận khi đã khóa tồn.
     public void recordStock(ProductIdentifier productId, StockChange change) {
         requireDraft();
         requireLine(productId).recordStock(change);

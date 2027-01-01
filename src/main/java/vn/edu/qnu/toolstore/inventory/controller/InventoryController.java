@@ -66,6 +66,9 @@ class InventoryController {
         model.addAttribute("view", view);
         model.addAttribute("keyword", keyword);
         model.addAttribute("inventoryUrl", PATH);
+        if (AccountRoles.allows(account.role(), AccountRoles.MANAGER)) {
+            model.addAttribute("receiveUrl", "/inventory/receipts/new");
+        }
         response.setHeader("Cache-Control", "no-store");
 
         try {

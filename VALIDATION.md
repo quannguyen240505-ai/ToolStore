@@ -511,3 +511,43 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Remote CI của Batch08 chưa được xác minh tại thời điểm ghi.
 - Stock Receipt và Order Management chưa nghiệm thu.
 - Chưa merge nhánh INV vào develop.
+
+## Issue #10 - Stock Receipt - 01/01/2027
+
+- Baseline: 9ff4e2e (PR #28).
+- Phạm vi: UC-INV-02, UC-INV-03 và FR-06.
+- Quản lý phiếu nhập nháp, thêm, sửa, xóa dòng sản phẩm.
+- Xác nhận phiếu nhập và cập nhật tồn kho.
+- Tra cứu lịch sử và chi tiết phiếu đã hoàn tất.
+- Phân quyền OWNER, MANAGER và STAFF.
+- Kiểm tra Rollback trên MySQL thực.
+- Hotfix ProductIdentifier đã được kiểm thử lại.
+
+### Kết quả kiểm thử
+
+- Unit và Architecture Test: 44/44 PASS.
+- Integration Test: 60/60 PASS.
+- Tổng cộng: 104/104 PASS.
+- Failures: 0; Errors: 0; Skipped: 0.
+- InventoryQueryIT: 11/11 PASS.
+- Maven clean verify: BUILD SUCCESS.
+- MySQL 8.0.45, Java 25, Maven 3.9.16.
+- JaCoCo: phân tích 92 classes.
+
+### Kiểm thử trình duyệt
+
+- OWNER: nhập hàng, kiểm tra tồn kho và lịch sử.
+- SP-001: tồn kho từ 0 lên 25.
+- SP-002: tồn kho từ 0 lên 15.
+- Tổng lượng nhập: 40 đơn vị.
+- Cảnh báo tồn kho giảm về 0.
+- Lọc lịch sử theo sản phẩm hoạt động.
+- MANAGER: truy cập phiếu nháp và chi tiết phiếu.
+- STAFF: chỉ xem thông tin tồn kho được phép.
+- STAFF truy cập lịch sử nhập hàng bị từ chối.
+
+### Giới hạn nghiệm thu
+
+- Chưa xác nhận CI của commit Stock Receipt.
+- Chưa nghiệm thu tích hợp đầy đủ CART/SALE và ORD.
+- Chưa kết luận hoàn tất EX03 sau giao dịch bán hàng.
