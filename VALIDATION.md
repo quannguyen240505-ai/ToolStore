@@ -259,3 +259,118 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Giao diện đối chiếu source plugin Completion/Rearrange v0.4 và render
   qua HTTP. Chưa đối chiếu hình ảnh trực tiếp trên canvas Figma vì giới
   hạn lượt đọc MCP. Code review và tích hợp vào develop đang chờ.
+
+## Issue #7 — Quản lý danh mục sản phẩm PRD (01/01/2027)
+
+- Nhánh `feat/prd-product-catalog`, baseline `develop`
+  `bb32744c7ff1c448f74bedcfd237faf2ac66a606` (sau khi PR #24 đã merge).
+  Đối chiếu UC-PRD-01/02, Business Rules v1.3, Method Contracts ACC/PRD v0.3,
+  ODD v0.3 và UI/UX v0.4. Xem [ma trận truy vết](docs/PRD_PRODUCT_CATALOG.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 65/65 PASS** trong `01:13 min` (hoàn tất lúc `07:51:22`
+  ngày `01/01/2027`, UTC+7): gồm **26 unit test** và **39 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 55 ca regression Issue #5/#6/M03
+  giữ nguyên và đã chạy PASS.
+- Bổ sung 7 unit test (`ToolProductTest`, `ProductInputValidatorTest`,
+  `ProductImageStorageTest`) và 3 integration test tổng hợp trên MySQL thật
+  (`ProductCatalogIT`) kiểm chứng: giao kèo `ProductCatalogService`
+  (`getProduct`, `isActive`, `getSaleProduct`, `lockProducts` theo
+  `Comparator.comparing(ProductIdentifier::toString)` và khóa đồng thời MySQL),
+  danh sách/tìm kiếm cơ bản & nâng cao `AND`, phân quyền OWNER/MANAGER/STAFF
+  và phiên mật khẩu tạm, tạo/sửa/ngừng/kích hoạt bảo toàn SKU/giá/tồn/ngưỡng,
+  khởi tạo tồn `0` + ngưỡng mặc định `5` nguyên tử, validate ảnh thật ngoài JAR
+  và rollback xóa sạch sản phẩm cùng ảnh mồ côi khi khởi tạo tồn thất bại.
+- JaCoCo package `product`: `589/699` dòng (`84.3%`), `257/436` nhánh (`58.9%`).
+- Giữ nguyên `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI
+  và toàn bộ package `inventory` (dùng adapter nội bộ `ProductStockGateway`
+  chờ Quân triển khai `InventoryService` ở Issue #9).
+- Cập nhật tối thiểu cấu hình test-only `DomainMappingConfiguration` để gỡ
+  `CHECK` constraint tự sinh trên cột `dtype` của bảng `product` trong
+  `toolstore_test` giúp fixture M03 `M03_TOOL_PRODUCT` cùng tồn tại với
+  `ToolProduct` (không thay đổi assertion nào trong `SalespointDomainMappingIT`).
+- Không triển khai trước chức năng cập nhật giá theo lịch (thuộc Issue #8).
+  Code review và tích hợp vào `develop` đang chờ.
+
+### Review PR #25 — Kiểm chứng xử lý góp ý
+
+- Thống nhất chỉ hỗ trợ ảnh PNG, JPEG và GIF (bỏ WEBP, giữ nguyên giới hạn
+  1 MB). Xác thực toàn bộ nội dung ảnh tải lên trong `ProductImageStorage`
+  bằng `ImageIO.read(...)` (kiểm tra `width > 0 && height > 0`), từ chối tệp
+  chỉ có magic bytes, tệp bị cắt cụt hoặc ảnh WEBP; đồng bộ giao diện
+  `form.html` và thông báo validation.
+- Sửa `deleteOrphanOnRollback(String)` chỉ xóa tệp ảnh mới tạo khi
+  `TransactionSynchronization.afterCompletion(int)` nhận đúng trạng thái
+  `STATUS_ROLLED_BACK`, giữ nguyên tệp khi trạng thái là `STATUS_UNKNOWN`.
+- Đổi header `GET /products/{id}/image` trong `ProductBrowseController` sang
+  `Cache-Control: no-store` để tránh lưu đệm cục bộ ảnh bảo vệ sau đăng xuất
+  hoặc thu hồi phiên.
+- Bổ sung kiểm tra `SELECT DATABASE(), CURRENT_USER()` trong cấu hình
+  test-only `DomainMappingConfiguration` trước khi gỡ `CHECK` constraint cột
+  `dtype` trên `toolstore_test`.
+- Bổ sung kiểm thử đơn vị và tích hợp cho tệp ảnh cắt cụt (HTTP `400`),
+  từ chối ảnh WEBP, `STATUS_UNKNOWN` vs `STATUS_ROLLED_BACK`, và header
+  `Cache-Control: no-store`.
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` với Java Temurin 25.0.2,
+  Maven 3.9.16 và MySQL Community 8.0.45 cô lập (`toolstore_test`,
+  `READ_COMMITTED`): **BUILD SUCCESS, 67/67 PASS** trong `01:12 min`
+  (hoàn tất lúc `17:10:55` ngày `01/01/2027`, UTC+7), gồm **28 unit test**
+  và **39 integration test**, 0 failure, 0 error, 0 skipped.
+- JaCoCo package `product`: `593/713` dòng (`83.2%`), `261/426` nhánh (`61.3%`).
+
+## Issue #8 — Quản lý giá sản phẩm PRD (01/01/2027)
+
+- Nhánh `feat/prd-product-pricing`, baseline `develop`
+  `7d96852b5ae60451f559ea1c2b12573db47a1719` (sau khi PR #25 và PR #26 đã merge).
+  Đối chiếu UC-PRD-03, Business Rules v1.3, Method Contracts ACC/PRD v0.3
+  (§5.3, §5.5, §6.3–6.4, §7.1–7.3), ODD v0.3 và UI/UX v0.4.
+  Xem [ma trận truy vết](docs/PRD_PRODUCT_PRICING.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 75/75 PASS** trong `02:27 min` (hoàn tất lúc `19:08:24`
+  ngày `01/01/2027`, UTC+7): gồm **33 unit test** và **42 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 67 ca regression Issue #5/#6/#7/M03
+  giữ nguyên và đã chạy PASS.
+- Bổ sung 5 unit test (`PriceChangeTest`, `PriceServiceTest`) và 3 integration
+  test tổng hợp trên MySQL thật (`ProductPricingIT`) kiểm chứng: đặt lịch giá
+  nguyên dương VND hiệu lực `00:00` ngày kế tiếp theo `Asia/Ho_Chi_Minh`, cập
+  nhật nhiều lần trong ngày chọn revision cuối, từ chối giá trống/0/âm/thập
+  phân/vượt `long` (`400`) giữ nguyên giá chờ hợp lệ cũ, giữ nguyên
+  `Product.getPrice()`, đọc giá qua `ProductCatalogService.getSaleProduct(pid, asOf)`
+  trước/đúng `00:00` và bảo toàn giá `confirmedAt` qua `00:00` dưới `lockProducts`,
+  phân quyền OWNER/MANAGER vs STAFF (`403` và ẩn giá chờ), phiên mật khẩu tạm,
+  CSRF, chặn tiêm tham số `effectiveAt`, khóa `ACC -> PRD` tuần tự hóa cập nhật
+  đồng thời, và rollback `503` khi lỗi DB.
+- JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).
+- Giữ nguyên chữ ký `ProductCatalogService`, `ProductSnapshot`,
+  `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI và các
+  phân hệ khác. Code review và tích hợp vào `develop` đang chờ.
+
+### Review PR #27 — Ổn định kiểm thử qua `00:00`, chuẩn hóa Comment/Javadoc và sửa Stock Badge UI
+
+- Bổ sung `@TestConfiguration` cô lập (`TestClock` cố định theo `Asia/Ho_Chi_Minh`)
+  trong `ProductPricingIT`, thay toàn bộ mốc `Instant.now()` bằng `testClock.instant()`
+  để tránh flake khi chạy qua `00:00`, đồng thời kiểm chứng chuyển giá trực tiếp
+  qua HTTP tại `23:59:59.999+07:00` (cả MANAGER và STAFF: STAFF vẫn thấy giá cũ,
+  không thấy giá chờ) và đúng `00:00:00.000+07:00` cho cả MANAGER và STAFF.
+- Sửa lỗi hiển thị đồng thời 3 Stock Badge (`Bình thường`, `Tồn thấp`, `Hết hàng`)
+  trong `templates/product/list.html` và `templates/product/detail.html` bằng cách
+  chuyển điều kiện ra `<th:block th:switch>` bọc `<span th:replace>`, giữ nguyên
+  Shared Badge Component; bổ sung ca kiểm thử 3 trạng thái `NORMAL`, `LOW`,
+  `OUT_OF_STOCK` trên cả List và Detail trong `ProductCatalogIT`.
+- Chuẩn hóa toàn bộ Comment/Javadoc trong phạm vi PR #27 sang tiếng Việt, giữ
+  nguyên thuật ngữ kỹ thuật tiếng Anh; giữ nguyên `account.domain.AccountRoles`
+  theo thống nhất để tránh trùng lặp khi tích hợp INV.
+- Browser QA trên bản build mới (`http://127.0.0.1:8081`, MySQL 8.0.45 `toolstore_dev`
+  cô lập): xác minh trực quan trên List và Detail rằng `SP-001` (`NORMAL`, 25) chỉ
+  hiển thị 1 badge `Bình thường`, `SP-002` (`LOW`, 3) chỉ hiển thị 1 badge `Tồn thấp`,
+  `SP-003` (`OUT_OF_STOCK`, 0) chỉ hiển thị 1 badge `Hết hàng`, và luồng modal
+  **Cập nhật giá bán** (lỗi `0` trả HTTP `400` + hợp lệ `135000` ghi giá chờ
+  `135.000 ₫` hiệu lực `00:00` ngày kế tiếp, giữ nguyên giá hiện hành `120.000 ₫`).
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` (Java 25.0.2, MySQL 8.0.45 cô lập
+  `toolstore_test`, `READ_COMMITTED`): **BUILD SUCCESS, 76/76 PASS** trong
+  `01:29 min` (hoàn tất lúc `21:53:14` ngày `01/01/2027`, UTC+7), gồm **33 unit test**
+  và **43 integration test**, 0 failure, 0 error, 0 skipped.
+- JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).

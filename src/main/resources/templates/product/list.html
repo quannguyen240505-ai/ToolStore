@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Danh sách sản phẩm', ${role}, 'products', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div class="d-flex flex-wrap gap-3 align-items-start justify-content-between mb-4">
+        <div>
+            <h1>Danh sách sản phẩm</h1>
+            <p class="ts-muted mb-0"
+               th:text="${canManage ? 'Tìm kiếm, xem chi tiết và quản lý danh mục dụng cụ.' : 'Tìm kiếm và xem thông tin dụng cụ đang kinh doanh.'}"></p>
+        </div>
+        <a th:if="${canManage}" class="ts-button ts-button--primary" th:href="@{/products/new}">Thêm sản phẩm</a>
+    </div>
+
+    <div th:if="${message}" class="mb-3"
+         th:insert="~{fragments/components/alert :: alert(${message}, 'success')}"></div>
+    <div th:if="${problem}" class="mb-3"
+         th:insert="~{fragments/components/alert :: alert(${problem}, 'danger')}"></div>
+
+    <div class="ts-panel">
+        <form method="get" th:action="@{/products}" class="d-grid gap-3 mb-4">
+            <div class="d-flex flex-wrap gap-3 align-items-end">
+                <div class="flex-grow-1" style="min-width: 240px; max-width: 380px;">
+                    <div th:replace="~{fragments/components/search :: search('prd-keyword', 'keyword', 'Tìm theo tên hoặc SKU', 'Tìm theo tên hoặc SKU...', ${keyword})}"></div>
+                </div>
+                <div th:if="${canManage}" class="ts-field" style="min-width: 200px;">
+                    <label class="ts-field__label" for="prd-status">Trạng thái kinh doanh</label>
+                    <select id="prd-status" name="status" class="ts-input">
+                        <option value="" th:selected="${status == ''}">Tất cả trạng thái</option>
+                        <option value="ACTIVE" th:selected="${status == 'ACTIVE'}">Đang kinh doanh</option>
+                        <option value="INACTIVE" th:selected="${status == 'INACTIVE'}">Ngừng kinh doanh</option>
+                    </select>
+                </div>
+                <input th:if="${showAdvanced}" type="hidden" name="advanced" value="true">
+                <div class="d-flex flex-wrap gap-2">
+                    <button th:replace="~{fragments/components/button :: button('Tìm kiếm', 'primary', 'submit', false)}"></button>
+                    <a th:if="${!showAdvanced}" class="ts-button ts-button--secondary"
+                       th:href="@{/products(keyword=${keyword},status=${canManage ? status : null},advanced=true)}">Tìm kiếm nâng cao</a>
+                    <a th:if="${showAdvanced}" class="ts-button ts-button--secondary"
+                       th:href="@{/products(keyword=${keyword},status=${canManage ? status : null})}">Thu gọn</a>
+                    <a th:if="${hasFilters}" class="ts-button ts-button--secondary" th:href="@{/products}">Xóa bộ lọc</a>
+                </div>
+            </div>
+
+            <div th:if="${showAdvanced}" class="row row-cols-1 row-cols-sm-2 row-cols-lg-4 g-3 pt-2 border-top">
+                <div>
+                    <div th:replace="~{fragments/components/input :: field('prd-toolType','Loại dụng cụ','toolType','text',${toolType},'Ví dụ: Kìm, Búa...',null,false,false)}"></div>
+                </div>
+                <div>
+                    <div th:replace="~{fragments/components/input :: field('prd-usage','Công dụng','usage','text',${usage},'Nhập công dụng...',null,false,false)}"></div>
+                </div>
+                <div>
+                    <div th:replace="~{fragments/components/input :: field('prd-dimension','Kích thước','dimension','text',${dimension},'Ví dụ: 8 inch...',null,false,false)}"></div>
+                </div>
+                <div>
+                    <div th:replace="~{fragments/components/input :: field('prd-spec','Thông số kỹ thuật','spec','text',${spec},'Ví dụ: Cr-V, 500W...',null,false,false)}"></div>
+                </div>
+            </div>
+        </form>
+
+        <div th:if="${products.isEmpty()}"
+             th:insert="~{fragments/components/empty-state :: empty('Không tìm thấy sản phẩm phù hợp', ${hasFilters ? 'Thay đổi từ khóa hoặc bộ lọc để tìm lại.' : 'Chưa có sản phẩm nào trong phạm vi hiển thị.'})}"></div>
+
+        <div th:unless="${products.isEmpty()}" class="ts-table-wrap">
+            <table class="ts-table">
+                <thead>
+                <tr>
+                    <th scope="col">Sản phẩm / SKU</th>
+                    <th scope="col">Loại dụng cụ</th>
+                    <th scope="col">Giá hiện hành</th>
+                    <th scope="col">Tồn kho</th>
+                    <th scope="col">Trạng thái KD</th>
+                    <th scope="col">Thao tác</th>
+                </tr>
+                </thead>
+                <tbody>
+                <tr th:each="item : ${products}">
+                    <td>
+                        <div class="d-flex align-items-center gap-3">
+                            <img th:src="@{/products/{id}/image(id=${item.product.productId})}"
+                                 th:alt="${item.product.name}" width="44" height="44"
+                                 class="rounded border object-fit-cover flex-shrink-0">
+                            <div>
+                                <strong th:text="${item.product.name}"></strong>
+                                <div class="ts-muted" th:text="${item.product.sku}"></div>
+                            </div>
+                        </div>
+                    </td>
+                    <td th:text="${item.toolType}"></td>
+                    <td class="fw-semibold"
+                        th:text="${#numbers.formatInteger(item.product.unitPriceVnd, 1, 'POINT') + ' ₫'}"></td>
+                    <td>
+                        <div class="fw-semibold" th:text="|${item.stock.quantity} ${item.unit}|"></div>
+                        <th:block th:switch="${item.stock.status.name()}">
+                            <th:block th:case="'NORMAL'">
+                                <span th:replace="~{fragments/components/badge :: badge('Bình thường', 'success')}"></span>
+                            </th:block>
+                            <th:block th:case="'LOW'">
+                                <span th:replace="~{fragments/components/badge :: badge('Tồn thấp', 'warning')}"></span>
+                            </th:block>
+                            <th:block th:case="'OUT_OF_STOCK'">
+                                <span th:replace="~{fragments/components/badge :: badge('Hết hàng', 'danger')}"></span>
+                            </th:block>
+                        </th:block>
+                    </td>
+                    <td>
+                        <span th:replace="~{fragments/components/badge :: badge(${item.product.status.name() == 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}, ${item.product.status.name() == 'ACTIVE' ? 'success' : 'neutral'})}"></span>
+                    </td>
+                    <td>
+                        <a class="ts-button ts-button--secondary"
+                           th:href="@{/products/{id}(id=${item.product.productId})}"
+                           th:aria-label="|Chi tiết ${item.product.sku}|">Chi tiết</a>
+                    </td>
+                </tr>
+                </tbody>
+            </table>
+        </div>
+        <p class="ts-muted mb-0 mt-3" th:text="|Hiển thị ${products.size()} sản phẩm|"></p>
+    </div>
+</section>
+</body>
+</html>
