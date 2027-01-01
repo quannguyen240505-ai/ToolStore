@@ -340,6 +340,43 @@ class ProductCatalogIT {
         }
     }
 
+    @Test
+    void rendersExactlyOneStockBadgePerProductForNormalLowAndOutOfStockOnListAndDetail() throws Exception {
+        var manager = register(AccountRoles.MANAGER, false);
+        try (var browser = login(manager)) {
+            var normalId = createViaHttp(browser, "SP-BDG-NRM", "Búa tồn bình thường", "Búa", "Cái",
+                    "Đóng đinh", "110000", "ACTIVE");
+            var lowId = createViaHttp(browser, "SP-BDG-LOW", "Kìm tồn thấp", "Kìm", "Cái",
+                    "Cắt dây", "120000", "ACTIVE");
+            var outId = createViaHttp(browser, "SP-BDG-OUT", "Tua vít hết hàng", "Tua vít", "Cái",
+                    "Vặn vít", "90000", "ACTIVE");
+
+            // Ngưỡng mặc định là 5: NORMAL = 10 (> 5), LOW = 3 (0 < 3 <= 5), OUT_OF_STOCK = 0
+            transactions.executeWithoutResult(status -> {
+                var normalItem = inventory.findByProductIdentifier(normalId).orElseThrow();
+                inventory.save(normalItem.increaseQuantity(Quantity.of(10)));
+                var lowItem = inventory.findByProductIdentifier(lowId).orElseThrow();
+                inventory.save(lowItem.increaseQuantity(Quantity.of(3)));
+            });
+
+            // Kiểm tra màn hình danh sách (List): mỗi dòng chỉ hiển thị đúng một Stock Badge
+            assertOnlyStockBadge(browser.get("/products?keyword=SP-BDG-NRM").body(), "Bình thường", "Tồn thấp", "Hết hàng");
+            assertOnlyStockBadge(browser.get("/products?keyword=SP-BDG-LOW").body(), "Tồn thấp", "Bình thường", "Hết hàng");
+            assertOnlyStockBadge(browser.get("/products?keyword=SP-BDG-OUT").body(), "Hết hàng", "Bình thường", "Tồn thấp");
+
+            // Kiểm tra màn hình chi tiết (Detail): mỗi sản phẩm chỉ hiển thị đúng một Stock Badge
+            assertOnlyStockBadge(browser.get("/products/" + normalId).body(), "Bình thường", "Tồn thấp", "Hết hàng");
+            assertOnlyStockBadge(browser.get("/products/" + lowId).body(), "Tồn thấp", "Bình thường", "Hết hàng");
+            assertOnlyStockBadge(browser.get("/products/" + outId).body(), "Hết hàng", "Bình thường", "Tồn thấp");
+        }
+    }
+
+    private static void assertOnlyStockBadge(String html, String expected, String forbidden1, String forbidden2) {
+        assertTrue(html.contains(expected), "Thiếu Stock Badge mong đợi: " + expected);
+        assertFalse(html.contains(forbidden1), "Không được hiển thị đồng thời Stock Badge: " + forbidden1);
+        assertFalse(html.contains(forbidden2), "Không được hiển thị đồng thời Stock Badge: " + forbidden2);
+    }
+
     private ProductIdentifier createViaHttp(Browser browser, String sku, String name, String toolType, String unit,
             String usage, String price, String status) throws Exception {
         var form = browser.get("/products/new");

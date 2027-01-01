@@ -22,6 +22,7 @@ import vn.edu.qnu.toolstore.account.domain.AccountRoles;
 import vn.edu.qnu.toolstore.product.ProductNotFoundException;
 import vn.edu.qnu.toolstore.product.ProductStatus;
 import vn.edu.qnu.toolstore.product.dto.ProductFilter;
+import vn.edu.qnu.toolstore.product.service.PriceService;
 import vn.edu.qnu.toolstore.product.service.ProductBrowseService;
 
 @Controller
@@ -32,14 +33,17 @@ class ProductBrowseController {
             "created", "Đã tạo sản phẩm; tồn ban đầu 0, ngưỡng cảnh báo mặc định 5.",
             "updated", "Đã lưu thông tin; SKU, giá, tồn kho và lịch sử không thay đổi.",
             "deactivated", "Đã ngừng kinh doanh; số lượng tồn và ngưỡng được giữ nguyên.",
-            "activated", "Kích hoạt sản phẩm thành công; cảnh báo tồn được đánh giá theo tồn hiện hành.");
+            "activated", "Kích hoạt sản phẩm thành công; cảnh báo tồn được đánh giá theo tồn hiện hành.",
+            "priced", "Đã ghi nhận giá chờ, chưa thay đổi giá hiện hành.");
 
     private final AccountAccessService access;
     private final ProductBrowseService browse;
+    private final PriceService pricing;
 
-    ProductBrowseController(AccountAccessService access, ProductBrowseService browse) {
+    ProductBrowseController(AccountAccessService access, ProductBrowseService browse, PriceService pricing) {
         this.access = access;
         this.browse = browse;
+        this.pricing = pricing;
     }
 
     @GetMapping
@@ -78,8 +82,12 @@ class ProductBrowseController {
     String detail(@PathVariable String id, @RequestParam(required = false) String done, Model model) {
         var account = access.requireCurrentAccount();
         ProductWebSupport.populateLayout(model, account);
-        var view = browse.getDetail(ProductIdentifier.of(id));
+        var pid = ProductIdentifier.of(id);
+        var view = browse.getDetail(pid);
         model.addAttribute("view", view);
+        if (AccountRoles.allows(account.role(), AccountRoles.MANAGER)) {
+            model.addAttribute("priceView", pricing.quote(pid));
+        }
         if (done != null && DETAIL_MESSAGES.containsKey(done)) {
             model.addAttribute("message", DETAIL_MESSAGES.get(done));
         }
