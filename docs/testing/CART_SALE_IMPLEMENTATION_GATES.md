@@ -41,3 +41,38 @@ Dùng chính HTML v0.4 đã được Quân nghiệm thu, không chỉnh bản Fi
 - session, denied: dùng shared ACC/Security; hiện kiểm quyền/phiên qua IT, chưa xác nhận ảnh điều hướng của route production CART/SALE.
 
 Không đánh dấu G1–G5 PASS chỉ vì test fixture/UI pass. Chỉ nghiệm thu sau khi kiểm trên hệ thống thật, đầy đủ bằng chứng và review độc lập.
+
+## Cập nhật kiểm chứng — 02/01/2027
+
+Checkpoint đã có minh chứng: `d14c7b4` (develop `4a9dfe4`), CI
+[53205761216](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53205761216).
+JDK 25, MySQL 8.0.45; 136 Unit + 108 Integration = 244/244 PASS, 0 skipped,
+BUILD SUCCESS. M03 13/13, Architecture Test và NamedInterface PASS. Không thay
+Business Rules/Method Contracts, không xóa constraint, không tự giảm tồn.
+
+| Gate | Minh chứng thực tế tại d14c7b4 | Còn phải kiểm |
+|---|---|---|
+| G1 | CheckoutPricingIT, CheckoutAttemptTest, M03, SaleAccountHandoffIT: native Order, snapshot, giá giữ, VND, lịch sử và replay | Kiểm hiển thị ORD của Quân sau tích hợp; đối chiếu đủ các Scenario |
+| G2 | CartMutationIT, M03, SaleAccountHandoffIT: rollback và giữ giỏ/tồn/đơn | Fault injection từng điểm T2 theo ma trận; không suy diễn từ một rollback sang mọi điểm |
+| G3 | CheckoutAttemptPersistenceIT, SaleAccountHandoffIT, M03: một lần tiếp nhận, replay mã cũ, khóa tồn, chống trùng | Hai STAFF tranh tồn cuối và nhập hàng xen kẽ trên candidate chung; kiểm đủ thứ tự khóa |
+| G4 | CartAccountIT, CheckoutAccountIT, SaleAccountHandoffIT: chủ lượt, session, securityVersion, lấy tên dưới khóa; PROCESSING không tự phục hồi | Recovery khi tiến trình bị dừng thật; CSRF, quyền và phiên qua các route production |
+| G5 | CartSaleViewIT: HTML fixture 26 trạng thái render bằng Thymeleaf, kiểm text/markup và các route đang bị từ chối | Browser thực tế, data rỗng/lỗi, overlay, thao tác với CSDL, 51 Scenario và 7 NFR trên hệ thống tích hợp |
+
+### Candidate web — điều kiện tích hợp
+
+- CartController chỉ bọc CartService.view/mutate; form gửi requestId/version/action/productId/quantity.
+- SaleController bọc prepare/start/payment/confirm/result/end; pageId server cấp và so khớp phiên HTTP; tiền mặt
+  kiểm tại server, không nhận tổng tiền hoặc kết quả chuyển khoản từ client. Preview mới được hiển thị trước start.
+  ResultDetails là phương thức đọc nội bộ SALE, không phải giao kèo liên phân hệ mới.
+- Các form tái sử dụng layout, modal và token CSRF của Spring; trạng thái fixture vẫn không được ghi dữ liệu.
+- **Chưa mở route production:** SecurityConfig của ACC đang denyAll cho CART/SALE. Sáng/Quân cần xác nhận
+  GET /cart, /sale/checkout, /sale/result và POST /cart/mutate, /sale/prepare, /sale/start, /sale/method,
+  /sale/cash, /sale/transfer, /sale/confirm, /sale/end chỉ STAFF; giữ CSRF, SessionGuard và denyAll mặc định.
+- Truy vấn danh sách candidate dùng identity từ InventoryProductLookup hiện hữu, chỉ read-only, giá và trạng thái
+  từ ProductCatalogService, tồn từ InventoryStockAccess không metadata. Đây là đề xuất tích hợp chờ xác nhận của
+  PRD/INV vì giao kèo lookup ban đầu dành cho INV. Không mở NamedInterface PRD hoặc sửa Shared Foundation.
+- TransferSimulator chưa có quy tắc production được nhóm xác nhận; không tự sinh kết quả thành công.
+- UX cash dùng nút xác nhận số tiền server (không tính tiền ở client để quyết định giao dịch). Cần đối chiếu
+  trải nghiệm với Quân khi mở route thật; không thay 30 frame Figma đã duyệt.
+- Không kết luận nghiệm thu G1–G5 toàn bộ từ candidate hoặc HTML fixture. Evidence phải ghi SHA và môi trường;
+  phần ORD, browser thật, lỗi runtime và review độc lập còn chờ.

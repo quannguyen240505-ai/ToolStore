@@ -173,6 +173,18 @@ public class CheckoutService {
         return storedResult(attempt);
     }
 
+    /** Chi tiết hiển thị kết quả của chính STAFF; chỉ trả thông tin thanh toán khi đã hoàn tất. */
+    @Transactional(readOnly = true)
+    public CheckoutView resultDetails(AccountContext ctx, UUID id) {
+        var current = requireCurrentStaff(ctx);
+        var attempt = attempts.findById(Objects.requireNonNull(id))
+                .filter(candidate -> current.id().equals(candidate.getOwnerId()))
+                .orElseThrow(() -> new AccessDeniedException("Không có quyền tra cứu lượt thanh toán"));
+        return new CheckoutView(attempt.getAttemptId(), attempt.getState(), attempt.getConfirmedAt(),
+                java.util.List.of(), attempt.getTotalVnd(), null,
+                attempt.getState() == CheckoutState.COMPLETED ? attempt.getPayment() : null, null, null);
+    }
+
     private static SaleResult storedResult(CheckoutAttempt attempt) {
         return switch (attempt.getState()) {
             case COMPLETED, FAILED -> Objects.requireNonNull(attempt.getResult(), "Thiếu kết quả đã lưu");

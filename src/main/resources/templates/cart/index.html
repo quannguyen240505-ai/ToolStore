@@ -16,7 +16,11 @@
             <section class="ts-panel p-0 overflow-hidden">
                 <div class="p-3">
                     <h2 class="h5 mb-3">Sản phẩm</h2>
-                    <div th:replace="~{fragments/components/search :: search('cart-search', 'keyword', 'Tìm sản phẩm', 'Tìm mã hoặc tên sản phẩm…', ${keyword})}"></div>
+                    <form method="get" th:action="@{/cart}" class="d-flex gap-2">
+                    <div th:replace="~{fragments/components/search :: search('cart-search', 'keyword', 'Tìm sản phẩm', 'Tìm mã hoặc tên sản phẩm…', ${keyword})}">
+                    </div>
+                    <button class="ts-button" type="submit">Tìm</button>
+                    </form>
                 </div>
                 <div th:if="${readError}" th:insert="~{fragments/components/empty-state :: empty('Lỗi truy xuất dữ liệu', 'Vui lòng thử lại.') }"></div>
                 <div th:if="${!readError and products.isEmpty()}"
@@ -30,7 +34,16 @@
                             <td class="text-end text-nowrap" th:text="${#numbers.formatInteger(item.unitPriceVnd, 1, 'POINT') + ' ₫'}"></td>
                             <td class="text-end"><span th:if="${item.availableQuantity > 0}" th:text="${item.availableQuantity}"></span>
                                 <span th:if="${item.availableQuantity == 0}"><span th:replace="~{fragments/components/badge :: badge('Hết hàng','danger')}"></span></span></td>
-                            <td class="text-end"><button type="button" class="ts-button" disabled
+                            <td class="text-end">
+                            <form th:if="${live == true}" method="post" th:action="@{/cart/mutate}">
+                            <input type="hidden" name="requestId" th:value="${requestIds.next()}">
+                            <input type="hidden" name="version" th:value="${version}">
+                            <input type="hidden" name="action" value="ADD">
+                            <input type="hidden" name="productId" th:value="${item.id}">
+                            <input type="hidden" name="quantity" value="1">
+                            <button type="submit" class="ts-button" th:disabled="${frozen or item.availableQuantity <= 0}" th:aria-label="|Thêm ${item.name}|">Thêm</button>
+                            </form>
+                            <button th:unless="${live == true}" type="button" class="ts-button" disabled
                                     th:aria-label="|Thêm ${item.name}|">Thêm</button></td>
                         </tr></tbody>
                     </table>
@@ -62,7 +75,16 @@
                                     <span th:case="'INSUFFICIENT_STOCK'">Không đủ tồn kho</span>
                                 </div>
                             </td>
-                            <td class="text-end"><input type="text" inputmode="numeric" class="ts-input text-end"
+                            <td class="text-end">
+                            <form th:if="${live == true}" method="post" th:action="@{/cart/mutate}">
+                            <input type="hidden" name="requestId" th:value="${requestIds.next()}">
+                            <input type="hidden" name="version" th:value="${version}">
+                            <input type="hidden" name="action" value="SET">
+                            <input type="hidden" name="productId" th:value="${line.productId}">
+                            <input type="text" name="quantity" inputmode="numeric" class="ts-input text-end" size="3" th:value="${line.quantity}" th:aria-label="|Số lượng ${line.productName}|" th:disabled="${frozen}" required>
+                            <button type="submit" class="ts-button" th:disabled="${frozen}">Lưu</button>
+                            </form>
+                            <input th:unless="${live == true}" type="text" inputmode="numeric" class="ts-input text-end"
                                     size="3" th:value="${line.quantity}" th:aria-label="|Số lượng ${line.productName}|" disabled></td>
                             <td class="text-end fw-bold text-nowrap" th:text="${#numbers.formatInteger(line.lineTotalVnd(), 1, 'POINT') + ' ₫'}"></td>
                             <td><button type="button" class="btn btn-link text-danger p-0 text-decoration-none"
@@ -75,23 +97,55 @@
                     <div class="d-flex align-items-center justify-content-between gap-2">
                         <span>Tổng tiền</span><strong class="ts-total" th:text="${readError ? '—' : #numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong>
                     </div>
-                    <button class="ts-button ts-button--primary w-100" type="button" data-bs-toggle="modal" data-bs-target="#sale-total"
+                    <form th:if="${live == true}" method="post" th:action="@{/sale/prepare}">
+                    <button class="ts-button ts-button--primary w-100" type="submit" th:disabled="${readError or !eligible or frozen}">Tiếp tục thanh toán</button>
+                    <button th:if="${frozen and !readError}" class="ts-button w-100" type="submit" th:text="${processing ? 'Kiểm tra kết quả lượt đang xử lý' : 'Kết thúc lượt cũ và kiểm tra giỏ'}">
+                    </button>
+                    </form>
+                    <button th:unless="${live == true}" class="ts-button ts-button--primary w-100" type="button" data-bs-toggle="modal" data-bs-target="#sale-total"
                             th:disabled="${readError or !eligible or frozen}">Tiếp tục thanh toán</button>
-                    <button th:if="${processing == true}" class="ts-button w-100" type="button" disabled>Kiểm tra kết quả lượt đang xử lý</button>
+                    <button th:if="${live != true and processing == true}" class="ts-button w-100" type="button" disabled>Kiểm tra kết quả lượt đang xử lý</button>
                 </div>
             </section>
         </div>
     </div>
-    <!-- Dialog có thể xem trước, nút ghi vẫn khóa cho tới khi controller nghiệp vụ được tích hợp. -->
+    <!-- Dialog dùng chung; form ghi chỉ hoạt động với model do controller cấp. -->
     <th:block th:each="line, stat : ${cartLines}">
-        <div th:replace="~{fragments/components/modal :: modal(|cart-remove-${stat.index}|, 'Xóa sản phẩm', |Xóa ${line.productName} khỏi giỏ hàng?|, ~{::removeAction})}"></div>
+        <div th:replace="~{fragments/components/modal :: modal(|cart-remove-${stat.index}|, 'Xóa sản phẩm', |Xóa ${line.productName} khỏi giỏ hàng?|, ~{::removeAction(${line})})}"></div>
     </th:block>
     <div th:replace="~{fragments/components/modal :: modal('cart-clear', 'Làm trống giỏ hàng', 'Xóa tất cả sản phẩm khỏi giỏ hàng?', ~{::clearAction})}"></div>
     <div th:replace="~{fragments/components/modal :: modal('sale-total', 'Xác nhận tổng tiền', |Tổng thanh toán: ${#numbers.formatInteger(totalVnd, 1, 'POINT')} ₫|, ~{::totalAction})}"></div>
+<script th:if="${live == true and previewId != null and eligible and !frozen}">
+        document.addEventListener('DOMContentLoaded', () => bootstrap.Modal.getOrCreateInstance(document.getElementById('sale-total')).show());
+    </script>
 </section>
-<th:block th:fragment="removeAction"><button class="ts-button ts-button--danger" type="button" disabled>Xóa sản phẩm</button></th:block>
-<th:block th:fragment="clearAction"><button class="ts-button ts-button--danger" type="button" disabled>Làm trống giỏ</button></th:block>
-<th:block th:fragment="totalAction"><button class="ts-button ts-button--primary" type="button" disabled>Xác nhận tổng tiền</button></th:block>
+<th:block th:fragment="removeAction(line)">
+<form th:if="${live == true}" method="post" th:action="@{/cart/mutate}">
+<input type="hidden" name="requestId" th:value="${requestIds.next()}">
+<input type="hidden" name="version" th:value="${version}">
+<input type="hidden" name="action" value="REMOVE">
+<input type="hidden" name="productId" th:value="${line.productId}">
+<button class="ts-button ts-button--danger" type="submit" th:disabled="${frozen}">Xóa sản phẩm</button>
+</form>
+<button th:unless="${live == true}" class="ts-button ts-button--danger" type="button" disabled>Xóa sản phẩm</button>
+</th:block>
+<th:block th:fragment="clearAction">
+<form th:if="${live == true}" method="post" th:action="@{/cart/mutate}">
+<input type="hidden" name="requestId" th:value="${requestIds.next()}">
+<input type="hidden" name="version" th:value="${version}">
+<input type="hidden" name="action" value="CLEAR">
+<button class="ts-button ts-button--danger" type="submit" th:disabled="${frozen}">Làm trống giỏ</button>
+</form>
+<button th:unless="${live == true}" class="ts-button ts-button--danger" type="button" disabled>Làm trống giỏ</button>
+</th:block>
+<th:block th:fragment="totalAction">
+<form th:if="${live == true and previewId != null}" method="post" th:action="@{/sale/start}">
+<input type="hidden" name="previewId" th:value="${previewId}">
+<input type="hidden" name="pageId" th:value="${previewPageId}">
+<button class="ts-button ts-button--primary" type="submit" th:disabled="${!eligible or frozen}">Xác nhận tổng tiền</button>
+</form>
+<button th:unless="${live == true and previewId != null}" class="ts-button ts-button--primary" type="button" disabled>Xác nhận tổng tiền</button>
+</th:block>
 </body>
 </html>
 

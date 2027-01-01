@@ -149,7 +149,22 @@ class CartSaleViewIT {
             assertTrue(wrongTransfer.contains("Số tiền chuyển khoản không khớp tổng thanh toán."));
             assertTrue(wrongTransfer.contains("kiểm tra giá hiện hành"));
             assertFalse(wrongTransfer.contains("Đã ghi nhận đơn hàng"));
-            // Các template chưa được nối route nghiệp vụ, không mở SecurityConfig tạm.
+            // Kiểm chứng HTML form thật bằng model fixture, không nới SecurityConfig.
+            var liveCart = render(browser, "cart-live");
+            assertTrue(liveCart.contains("action=\"/cart/mutate\""));
+            assertTrue(liveCart.contains("action=\"/sale/prepare\""));
+            assertTrue(liveCart.contains("action=\"/sale/start\""));
+            assertTrue(liveCart.contains("name=\"requestId\""));
+            assertTrue(liveCart.contains("name=\"_csrf\""));
+            assertFalse(liveCart.contains("name=\"totalVnd\""));
+            assertFalse(liveCart.contains("name=\"ownerId\""));
+            var liveCash = render(browser, "cash-live");
+            assertTrue(liveCash.contains("action=\"/sale/cash\""));
+            assertTrue(liveCash.contains("action=\"/sale/confirm\""));
+            assertTrue(liveCash.contains("name=\"cashText\""));
+            assertTrue(liveCash.contains("name=\"_csrf\""));
+            assertFalse(liveCash.contains("name=\"securityVersion\""));
+            // Route production vẫn chờ ACC whitelist; không mở SecurityConfig tạm.
             assertEquals(403, browser.get("/cart").statusCode());
             assertEquals(403, browser.get("/sale/checkout").statusCode());
         } finally {
@@ -191,6 +206,15 @@ class CartSaleViewIT {
                             mv.addObject("role", "STAFF");
                             mv.addObject("userName", "Nhân viên kiểm thử");
                             mv.addObject("links", Map.of("products", "/products"));
+                            boolean live = scenario.endsWith("-live");
+                            if (live) {
+                                mv.addObject("live", true);
+                                mv.addObject("requestIds", new vn.edu.qnu.toolstore.cart.controller.CartController.RequestIds());
+                                mv.addObject("version", 7L);
+                                mv.addObject("previewId", UUID.randomUUID());
+                                mv.addObject("previewPageId", UUID.randomUUID());
+                                mv.addObject("pageId", UUID.randomUUID());
+                            }
                             if (scenario.startsWith("cart")) {
                                 boolean warning = "cart-warning".equals(scenario);
                                 boolean priceOnly = "cart-price-only".equals(scenario);
@@ -223,6 +247,9 @@ class CartSaleViewIT {
                                         Map.of("name", "Dao rọc giấy", "sku", "SP-007", "unitPriceVnd", 35_000L, "availableQuantity", 14),
                                         Map.of("name", "Mỏ lết 10 inch", "sku", "SP-004", "unitPriceVnd", 145_000L, "availableQuantity", 18),
                                         Map.of("name", "Tua vít 2 đầu", "sku", "SP-003", "unitPriceVnd", 42_000L, "availableQuantity", 0)));
+                                if (live) mv.addObject("products", List.of(
+                                        new vn.edu.qnu.toolstore.cart.controller.CartController.ProductRow(
+                                                P1.toString(), "SP-002", "Kìm điện 8 inch", price, 3)));
                                 var second = new CartLineView(P2, "SP-001", "Búa thép 500g", 1, 85_000, 85_000, 32, List.of());
                                 List<CartLineView> cartLines = empty ? List.of() : removed ? List.of(second) : List.of(
                                         new CartLineView(P1, "SP-002", "Kìm điện 8 inch", added ? 3 : 2,
@@ -246,7 +273,7 @@ class CartSaleViewIT {
                                 mv.addObject("checkout", new CheckoutView(ATTEMPT, CheckoutState.OPEN,
                                         Instant.parse("2026-12-31T16:59:59Z"), LINES, 325_000,
                                         cash ? PaymentKind.CASH : transfer ? PaymentKind.BANK_TRANSFER : null,
-                                        "cash-ok".equals(scenario) ? PaymentInfo.cash(400_000, 75_000)
+                                        ("cash-ok".equals(scenario) || "cash-live".equals(scenario)) ? PaymentInfo.cash(400_000, 75_000)
                                                 : "transfer-ok".equals(scenario) ? PaymentInfo.transfer("MO-PHONG-01") : null,
                                         shortage ? "Số tiền khách đưa chưa đủ." : invalid ? "Nhập số tiền nguyên VND không âm hợp lệ." : null,
                                         shortage ? 25_000L : null));
