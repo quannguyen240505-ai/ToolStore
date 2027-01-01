@@ -1,0 +1,80 @@
+package vn.edu.qnu.toolstore.product.service;
+
+import java.time.Instant;
+import java.util.Comparator;
+import java.util.HashSet;
+import java.util.List;
+import java.util.Objects;
+import org.salespointframework.catalog.Product;
+import org.salespointframework.catalog.Product.ProductIdentifier;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
+import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.product.ProductCatalogService;
+import vn.edu.qnu.toolstore.product.ProductNotFoundException;
+import vn.edu.qnu.toolstore.product.ProductSnapshot;
+import vn.edu.qnu.toolstore.product.domain.ToolProduct;
+import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
+
+@Service
+class ProductCatalogServiceImpl implements ProductCatalogService {
+
+    static final Comparator<ProductIdentifier> PRODUCT_LOCK_ORDER =
+            Comparator.comparing(ProductIdentifier::toString);
+
+    private final ToolProductCatalog catalog;
+
+    ProductCatalogServiceImpl(ToolProductCatalog catalog) {
+        this.catalog = catalog;
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Product getProduct(ProductIdentifier pid) {
+        return requireProduct(pid);
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public boolean isActive(ProductIdentifier pid) {
+        return requireProduct(pid).isActive();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public ProductSnapshot getSaleProduct(ProductIdentifier pid, Instant asOf) {
+        Objects.requireNonNull(asOf, "asOf must not be null");
+        var product = requireProduct(pid);
+        // Issue #8 will resolve scheduled PriceChange records at asOf; Issue #7 uses the initial VND price.
+        long priceVnd = product.initialPriceVnd();
+        return new ProductSnapshot(product.getId(), product.getSku(), product.getName(), product.getStatus(),
+                priceVnd, asOf);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public void lockProducts(List<ProductIdentifier> ids) {
+        if (ids == null || ids.isEmpty()) {
+            throw new IllegalArgumentException("Product identifier list must not be null or empty");
+        }
+        var seen = new HashSet<ProductIdentifier>(ids.size());
+        for (var id : ids) {
+            if (id == null) {
+                throw new IllegalArgumentException("Product identifier must not be null");
+            }
+            if (!seen.add(id)) {
+                throw new IllegalArgumentException("Duplicate product identifier in lockProducts: " + id);
+            }
+        }
+        for (var id : ids.stream().sorted(PRODUCT_LOCK_ORDER).toList()) {
+            catalog.lockById(id).orElseThrow(() -> new ProductNotFoundException(id));
+        }
+    }
+
+    private ToolProduct requireProduct(ProductIdentifier pid) {
+        if (pid == null) {
+            throw new IllegalArgumentException("Product identifier must not be null");
+        }
+        return catalog.findById(pid).orElseThrow(() -> new ProductNotFoundException(pid));
+    }
+}

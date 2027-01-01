@@ -259,3 +259,36 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Giao diện đối chiếu source plugin Completion/Rearrange v0.4 và render
   qua HTTP. Chưa đối chiếu hình ảnh trực tiếp trên canvas Figma vì giới
   hạn lượt đọc MCP. Code review và tích hợp vào develop đang chờ.
+
+## Issue #7 — Quản lý danh mục sản phẩm PRD (01/01/2027)
+
+- Nhánh `feat/prd-product-catalog`, baseline `develop`
+  `bb32744c7ff1c448f74bedcfd237faf2ac66a606` (sau khi PR #24 đã merge).
+  Đối chiếu UC-PRD-01/02, Business Rules v1.3, Method Contracts ACC/PRD v0.3,
+  ODD v0.3 và UI/UX v0.4. Xem [ma trận truy vết](docs/PRD_PRODUCT_CATALOG.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 65/65 PASS** trong `01:13 min` (hoàn tất lúc `07:51:22`
+  ngày `01/01/2027`, UTC+7): gồm **26 unit test** và **39 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 55 ca regression Issue #5/#6/M03
+  giữ nguyên và đã chạy PASS.
+- Bổ sung 7 unit test (`ToolProductTest`, `ProductInputValidatorTest`,
+  `ProductImageStorageTest`) và 3 integration test tổng hợp trên MySQL thật
+  (`ProductCatalogIT`) kiểm chứng: giao kèo `ProductCatalogService`
+  (`getProduct`, `isActive`, `getSaleProduct`, `lockProducts` theo
+  `Comparator.comparing(ProductIdentifier::toString)` và khóa đồng thời MySQL),
+  danh sách/tìm kiếm cơ bản & nâng cao `AND`, phân quyền OWNER/MANAGER/STAFF
+  và phiên mật khẩu tạm, tạo/sửa/ngừng/kích hoạt bảo toàn SKU/giá/tồn/ngưỡng,
+  khởi tạo tồn `0` + ngưỡng mặc định `5` nguyên tử, validate ảnh thật ngoài JAR
+  và rollback xóa sạch sản phẩm cùng ảnh mồ côi khi khởi tạo tồn thất bại.
+- JaCoCo package `product`: `589/699` dòng (`84.3%`), `257/436` nhánh (`58.9%`).
+- Giữ nguyên `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI
+  và toàn bộ package `inventory` (dùng adapter nội bộ `ProductStockGateway`
+  chờ Quân triển khai `InventoryService` ở Issue #9).
+- Cập nhật tối thiểu cấu hình test-only `DomainMappingConfiguration` để gỡ
+  `CHECK` constraint tự sinh trên cột `dtype` của bảng `product` trong
+  `toolstore_test` giúp fixture M03 `M03_TOOL_PRODUCT` cùng tồn tại với
+  `ToolProduct` (không thay đổi assertion nào trong `SalespointDomainMappingIT`).
+- Không triển khai trước chức năng cập nhật giá theo lịch (thuộc Issue #8).
+  Code review và tích hợp vào `develop` đang chờ.

@@ -50,6 +50,11 @@ public class SecurityConfig {
                                 "/account/*/lock", "/account/*/unlock", "/account/*/role", "/account/*/reset").hasRole("OWNER")
                         .requestMatchers(HttpMethod.POST, "/account", "/account/*/edit", "/account/*/lock",
                                 "/account/*/unlock", "/account/*/role", "/account/*/reset").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/products/new", "/products/*/edit",
+                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/products", "/products/*/edit",
+                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/products", "/products/*", "/products/*/image").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {

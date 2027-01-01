@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/auth :: layout('Danh mục sản phẩm', ~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <h2>Không thể truy xuất dữ liệu sản phẩm</h2>
+    <div th:replace="~{fragments/components/alert :: alert('Không tải được dữ liệu hoặc chưa xác nhận được kết quả ghi nhận. Vui lòng kiểm tra lại danh mục sản phẩm.', 'danger')}"></div>
+    <div>
+        <a class="ts-button ts-button--secondary" th:href="@{/products}">Quay lại danh mục</a>
+    </div>
+</section>
+</body>
+</html>
