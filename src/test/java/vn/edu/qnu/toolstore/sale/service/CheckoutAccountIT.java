@@ -38,7 +38,7 @@ import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.SessionLifecycleService;
 import vn.edu.qnu.toolstore.account.domain.AccountProfileFixtures;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.cart.domain.CartLine;
 import vn.edu.qnu.toolstore.cart.domain.StaffCart;
@@ -451,3 +451,4 @@ class CheckoutAccountIT {
         }
     }
 }
+

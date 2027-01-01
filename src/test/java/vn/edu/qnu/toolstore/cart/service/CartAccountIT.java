@@ -33,7 +33,7 @@ import org.springframework.web.servlet.HandlerInterceptor;
 import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import vn.edu.qnu.toolstore.account.domain.AccountProfileFixtures;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
@@ -203,3 +203,4 @@ class CartAccountIT {
         }
     }
 }
+

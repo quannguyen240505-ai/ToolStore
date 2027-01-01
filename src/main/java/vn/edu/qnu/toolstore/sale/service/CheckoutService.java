@@ -14,7 +14,7 @@ import org.springframework.web.context.request.RequestContextHolder;
 import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.cart.domain.StaffCart;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
@@ -253,4 +253,5 @@ public class CheckoutService {
     private record OpenCandidate(UUID attemptId, UUID cartId, UserAccountIdentifier ownerId) {
     }
 }
+
 

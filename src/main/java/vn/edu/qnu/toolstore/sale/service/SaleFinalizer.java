@@ -8,7 +8,7 @@ import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.cart.domain.StaffCart;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
@@ -68,3 +68,4 @@ public class SaleFinalizer {
     record LockedCheckout(StaffCart cart, CheckoutAttempt attempt, AccountContext seller) {
     }
 }
+

@@ -1,11 +1,15 @@
 package vn.edu.qnu.toolstore.cart.service;
 
+import java.time.Instant;
 import java.util.Objects;
 import org.salespointframework.catalog.Product;
 import vn.edu.qnu.toolstore.cart.domain.CartLine;
 import vn.edu.qnu.toolstore.cart.domain.CartMutationReceipt;
 import vn.edu.qnu.toolstore.cart.domain.StaffCart;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
+import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
+import vn.edu.qnu.toolstore.product.ProductCatalogService;
+import vn.edu.qnu.toolstore.product.ProductStatus;
 
 final class CartMutation {
 
@@ -53,6 +57,27 @@ final class CartMutation {
             }
             default -> throw new IllegalArgumentException("Thao tác không thay đổi số lượng");
         };
+    }
+
+    // MC-CART-02: đọc nguồn giá và tồn thật theo contract sau khi khóa ACC/giỏ,
+    // kiểm receipt, version và không có lượt OPEN/PROCESSING.
+    void applyQuantityFromCatalog(StaffCart cart, CartCommand command, Instant asOf,
+            ProductCatalogService catalog, InventoryStockAccess stock) {
+        requireVersion(cart, command);
+        targetQuantity(cart, command);
+        var pid = command.productId();
+        var snapshot = catalog.getSaleProduct(pid, Objects.requireNonNull(asOf));
+        if (!pid.equals(snapshot.productId()) || !asOf.equals(snapshot.asOf())) {
+            throw new IllegalStateException("Thông tin danh mục không khớp yêu cầu");
+        }
+        if (snapshot.status() != ProductStatus.ACTIVE) {
+            throw new Rejected(Reason.NOT_FOR_SALE);
+        }
+        var available = stock.readStock(pid, snapshot.sku(), snapshot.name(), false);
+        // getProduct chỉ dùng để chiếu quantity qua Salespoint Cart; không lấy giá native.
+        var product = catalog.getProduct(pid);
+        applyQuantity(cart, command, product, snapshot.sku(), snapshot.unitPriceVnd(),
+                true, available.quantity());
     }
 
     // Chỉ gọi cho request mới sau khi CartService xác nhận không có OPEN/PROCESSING.
@@ -136,3 +161,4 @@ final class CartMutation {
         }
     }
 }
+
