@@ -76,3 +76,49 @@ Business Rules/Method Contracts, không xóa constraint, không tự giảm tồ
   trải nghiệm với Quân khi mở route thật; không thay 30 frame Figma đã duyệt.
 - Không kết luận nghiệm thu G1–G5 toàn bộ từ candidate hoặc HTML fixture. Evidence phải ghi SHA và môi trường;
   phần ORD, browser thật, lỗi runtime và review độc lập còn chờ.
+
+### Rà soát SC-QOC-01–51 (Scenario Quoc v0.5, Refined Use Cases Quoc v0.4)
+
+Bảng dưới chỉ là truy vết các phép kiểm hiện có và phần cần chạy thêm; “có test” không tương đương
+nghiệm thu kịch bản end-to-end.
+
+| SC-QOC | Trách nhiệm / test hiện có | Phần cần xác nhận thêm |
+|---|---|---|
+| 01, 02, 03, 04, 05, 16 | MC-CART-01–03; StaffCartTest, CartMutationTest, CartProjectionTest, CartCommandTest | Add/set/remove/âm/tổng/cộng dồn qua form thật |
+| 06, 07, 38 | MC-SALE-03/04; CashStrategyTest, PaymentStrategyPersistenceIT | Nhập đủ, thiếu, sai định dạng và nhập lại trên UI |
+| 08, 09, 26, 49 | MC-SALE-03/04; TransferStrategyTest, PaymentStrategyFlowTest, PaymentStrategyPersistenceIT | Bean simulator được nhóm chốt; HTTP và kết quả ENDED |
+| 10, 11, 14, 51 | MC-SALE-08/09; SaleAccountHandoffIT, SaleStockGuardTest, M03 | T2 đa dòng, fault injection từng điểm và rollback trên candidate tích hợp |
+| 12, 46, 47, 48 | MC-SALE-06/07/09; CheckoutAttemptPersistenceIT, CheckoutAttemptTest, SaleAccountHandoffIT | Replay browser, mất phản hồi thật, xác minh mã đơn cũ |
+| 13, 28 | MC-SALE-08; SaleAccountHandoffIT, M03 | ORD hiển thị dữ liệu lịch sử sau đổi giá/tên/ngừng bán |
+| 15, 23, 24, 43, 45 | MC-CART-01/02, MC-SALE-05/06/07; CartAccountIT, CheckoutAccountIT, SaleAccountHandoffIT | HTTP phân quyền, phiên hết hạn, CSRF của route thật |
+| 17, 18, 19, 29, 30, 31 | MC-CART-02/03; CartMutationTest, CartInspectionContractTest, CartInspectionTest, CartCommandTest | Cảnh báo vượt tồn, ngừng bán, 0/thập phân trên form |
+| 20, 27, 32, 33, 34, 39 | MC-CART-03, MC-SALE-01–04; CheckoutPricingIT, PaymentStrategyFlowTest, CheckoutAttemptTest | Thực hiện lại đầy đủ các luồng liên ngày, giữ giá khi retry |
+| 21, 22 | MC-CART-02/03, MC-SALE-02; CartInspectionContractTest, StaffCartTest, CartMutationTest | Giỏ rỗng và dialog làm trống |
+| 25 | MC-SALE-08, SaleStockGuardTest và khóa tồn native M03 | Hai STAFF khác nhau tranh sản phẩm cuối trên MySQL; chưa nghiệm thu scenario hoàn chỉnh |
+| 35, 36 | MC-CART-02/03; CartInspectionTest, CartInspectionContractTest, CartMutationIT | Hiển thị đủ tất cả cảnh báo và lỗi lưu trên HTTP |
+| 37, 42, 44 | MC-SALE-05/06; CheckoutAccountIT, CheckoutAttemptTest, CheckoutService.prepare | Xác nhận kết thúc lượt qua dialog; đóng browser là best-effort, không tự hủy PROCESSING |
+| 40, 41 | MC-SALE-03; CheckoutAttemptTest, CheckoutAccountIT, PaymentStrategyFlowTest | Đổi phương thức cả hai chiều, không giữ field cũ |
+| 50 | MC-SALE-06/08; CheckoutAttemptTest, SaleAccountHandoffIT | Không tiếp nhận nếu payment/snapshot không hợp lệ; kiểm tamper HTTP |
+
+Đối chiếu UML: StaffCart/CartLine, CheckoutAttempt/CheckoutLine, Strategy, Order Integration và
+Design Sequence Confirm T1–T2 vẫn giữ; Web Controller chỉ chuyển request thành command, không thay
+Domain Model, không đổi thứ tự khóa hay đưa AccountContext từ client vào T2.
+BR v1.3 được đối chiếu qua các BR-ID trong Refined Use Cases v0.4 và MC v0.5 đang lưu tại workspace;
+chưa lấy được file BR v1.3 gốc trên Drive ở phiên này, nên không tuyên bố kiểm từng dòng BR gốc.
+
+### Evidence candidate MVC — 02/01/2027
+
+- Nhánh `feat/cart-sale-web`, checkpoint code `f1b840877bb18a6a693d5276b5229249623757ce`, dựa trên `d14c7b4`.
+- [CI 53215007051](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53215007051):
+  141 Unit + 108 MySQL IT = **249/249 PASS**, 0 failure, error, skipped; BUILD SUCCESS.
+- CartControllerTest (3), SaleControllerTest (2), CartSaleViewIT (1; thêm các fixture form live),
+  ToolStoreArchitectureTest (1), CartSaleBoundaryTest (1) đều PASS. View fixture kiểm action, CSRF,
+  requestId, không có giá/tổng/owner/securityVersion gửi từ form. SecurityConfig thật vẫn chặn /cart và
+  /sale/checkout; test cố ý xác nhận 403, không giả lập bypass route.
+- Đã đối chiếu 30 ảnh PNG xuất từ Figma UI v0.4 (1440 x 900, 4 dialog); kiểm bố cục và trạng thái bằng
+  ảnh tham chiếu, nguyên mẫu HTML và template. Không chỉnh file Figma. Template mới thêm nút Tìm, Lưu,
+  Kiểm tra tiền mặt để gửi form server; cần xác nhận độ khớp tương tác và bố cục trước review cuối.
+- Thử chạy Chromium tại môi trường hiện tại nhưng launcher không có binary thực thi; chưa kiểm chứng
+  E2E trên Chrome ở checkpoint này. Không coi ảnh Figma/fixture là ảnh browser của production.
+- Candidate không thay nhánh SALE atomic đang được Quân dùng để tích hợp. Chưa tạo PR, chưa merge,
+  chưa chuyển Done. Chờ xác nhận ACC/PRD/INV về whitelist, lookup; chờ quy tắc simulator và kiểm chứng ORD.
