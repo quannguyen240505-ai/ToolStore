@@ -551,3 +551,39 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Chưa xác nhận CI của commit Stock Receipt.
 - Chưa nghiệm thu tích hợp đầy đủ CART/SALE và ORD.
 - Chưa kết luận hoàn tất EX03 sau giao dịch bán hàng.
+
+## Issue #18 — Kiểm thử hồi quy ACC/PRD (02/01/2027)
+
+- Nhánh `test/acc-prd-regression`, đã merge `origin/develop`
+  `393b10d82634e939fe09c3bf75a5f6ed3f661cfb` (sau khi PR #23–#28 và PR #30
+  Stock Receipt đã merge, giữ trọn toàn bộ evidence của Issue #10 ở trên).
+  Xem [báo cáo truy vết hồi quy](docs/ACC_PRD_REGRESSION.md).
+- Bổ sung bộ kiểm thử hồi quy liên phân hệ và ngoại lệ
+  `src/test/java/vn/edu/qnu/toolstore/integration/AccPrdRegressionIT.java`
+  (3 ca tổng hợp trên MySQL 8.0.45 thật), không chỉnh sửa mã production,
+  Method Contracts, Business Rules, `pom.xml`, CI hay `TestDatabaseGuard`.
+- Đã xử lý đủ 04 góp ý review PR #29:
+  1. Cố định `Clock` (`FixedClockConfig` theo `Asia/Ho_Chi_Minh`) cho kiểm thử
+     giá chờ chống lệ thuộc mốc `00:00`.
+  2. Kiểm chứng Reset Password thu hồi phiên bằng một phiên `MANAGER` mới độc lập.
+  3. Không bỏ qua lỗi `IOException` khi dọn tệp ảnh trong `@AfterEach` (vẫn bảo
+     đảm dọn sạch dữ liệu DB trong `finally`).
+  4. Dùng mã SKU fixture duy nhất cho mọi ca kiểm thử kể cả ca tải ảnh WEBP.
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập (`toolstore_test`, `READ_COMMITTED`):
+  **BUILD SUCCESS, 107/107 PASS** trong `01:21 min` (hoàn tất lúc `00:01:47`
+  ngày `02/01/2027`, UTC+7): gồm **44 unit & architecture test** và
+  **63 integration test**, 0 failure, 0 error, 0 skipped. Toàn bộ 104 ca trên
+  `develop` `393b10d` giữ nguyên và đều PASS.
+- `ToolStoreArchitectureTest`: PASS (xác nhận không phụ thuộc vòng và đúng
+  ranh giới Spring Modulith).
+- JaCoCo coverage (`92` lớp):
+  - `account`: `702/744` dòng (`94.4%`), `235/304` nhánh (`77.3%`).
+  - `product`: `743/865` dòng (`85.9%`), `294/458` nhánh (`64.2%`).
+  - `inventory`: `601/646` dòng (`93.0%`), `188/238` nhánh (`79.0%`).
+  - Toàn hệ thống hiện có: `2.053/2.262` dòng (`90.8%`), `717/1.000` nhánh (`71.7%`).
+- Giới hạn nghiệm thu: phạm vi kiểm chứng là ACC, PRD và bảo toàn toàn bộ bộ
+  kiểm thử INV hiện có trên `develop` `393b10d`. Các phân hệ CART/SALE
+  (#11–#15, #20), ORD (#16–#17, #19) và System Integration Test (#21) chưa
+  nằm trong phạm vi thực thi của Issue #18 và giữ trạng thái chờ tới khi tích
+  hợp đầy đủ trên `develop`.
