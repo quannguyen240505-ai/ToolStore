@@ -17,6 +17,7 @@
 </dl>
 
 <th:block xmlns:th="http://www.thymeleaf.org" th:fragment="detailActions(row,thresholdId)">
+    <a class="ts-button ts-button--outline" th:href="@{/inventory/receipts(product=${row.productId})}">Lịch sử nhập</a>
     <button th:if="${row.active and row.thresholdUrl != null}" type="button" class="ts-button ts-button--primary"
             data-bs-toggle="modal" th:attr="data-bs-target=${'#' + thresholdId}">Thiết lập ngưỡng</button>
 </th:block>

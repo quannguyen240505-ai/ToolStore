@@ -17,6 +17,9 @@ public class StockReceiptLine {
     @Column(nullable = false)
     private int quantity;
 
+    private String skuSnapshot;
+    private String nameSnapshot;
+
     private Integer quantityBefore;
     private Integer quantityAfter;
 
@@ -35,6 +38,15 @@ public class StockReceiptLine {
 
     public int getQuantity() {
         return quantity;
+    }
+
+    public String getSkuSnapshot() { return skuSnapshot; }
+
+    public String getNameSnapshot() { return nameSnapshot; }
+
+    void recordProduct(String sku, String name) {
+        skuSnapshot = Objects.requireNonNull(sku);
+        nameSnapshot = Objects.requireNonNull(name);
     }
 
     public Integer getQuantityBefore() {

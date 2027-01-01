@@ -13,6 +13,8 @@ import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
 import vn.edu.qnu.toolstore.inventory.StockStatus;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
+import vn.edu.qnu.toolstore.inventory.repository.StockReceiptRepository;
+import vn.edu.qnu.toolstore.inventory.domain.ReceiptState;
 import vn.edu.qnu.toolstore.product.ProductStatus;
 import vn.edu.qnu.toolstore.product.domain.ToolProduct;
 import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
@@ -53,6 +57,7 @@ class InventoryQueryIT {
 
     private static final String PASSWORD = "fixture-inv-password";
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
+    private final List<UUID> receiptFixtures = new ArrayList<>();
     private final List<ProductIdentifier> productFixtures = new ArrayList<>();
     private final List<UserAccountIdentifier> accountFixtures = new ArrayList<>();
     private final String prefix = "INV-" + UUID.randomUUID().toString().substring(0, 8).toUpperCase();
@@ -66,9 +71,13 @@ class InventoryQueryIT {
     @Autowired InventoryStockAccess stock;
     @Autowired TransactionTemplate transactions;
     @Autowired JdbcTemplate jdbc;
+    @Autowired StockReceiptRepository receipts;
 
     @AfterEach
     void cleanFixtures() {
+        for (var id : receiptFixtures) {
+            transactions.executeWithoutResult(s -> receipts.findById(id).ifPresent(receipts::delete));
+        }
         for (var pid : productFixtures) {
             transactions.executeWithoutResult(status -> {
                 metadata.findById(pid).ifPresent(metadata::delete);
@@ -274,6 +283,192 @@ class InventoryQueryIT {
             assertFalse(metadata.existsById(id));
             assertEquals(3, inventory.findByProductIdentifier(id).orElseThrow().getQuantity().getAmount().intValueExact());
         }
+    }
+
+    @Test
+    void recordsReceiptWithMergedLinesAndImmutableHistory() throws Exception {
+        var first = create("01", "Kìm nhập", true, 3);
+        var second = create("02", "Búa nhập", true, 0);
+        var other = create("03", "Không nhập", true, 8);
+        try (var manager = login(AccountRoles.MANAGER, false);
+                var owner = login(AccountRoles.OWNER, false);
+                var staff = login(AccountRoles.STAFF, false)) {
+            String path = createReceipt(manager);
+            String token = csrf(get(manager, path).body());
+            assertEquals(302, post(manager, path + "/add", line(first, 2), token).statusCode());
+            assertEquals(302, post(manager, path + "/add", line(first, 3), token).statusCode());
+            assertEquals(302, post(manager, path + "/add", line(second, 4), token).statusCode());
+            assertEquals(302, post(manager, path + "/update", line(first, 4), token).statusCode());
+            assertEquals(302, post(manager, path + "/remove", "product=" + enc(second.toString()), token).statusCode());
+            assertEquals(302, post(manager, path + "/add", line(second, 5), token).statusCode());
+            assertEquals(302, post(manager, path + "/note", "note=" + enc("Nhập kiểm thử"), token).statusCode());
+            assertEquals(3, quantity(first));
+            assertEquals(0, quantity(second));
+            var draft = get(manager, path);
+            assertEquals(200, draft.statusCode());
+            assertTrue(draft.body().contains("2 sản phẩm, tổng 9 đơn vị."));
+            assertEquals(403, get(staff, path).statusCode());
+            assertEquals(403, get(staff, "/inventory/receipts").statusCode());
+            assertEquals(403, post(staff, path + "/confirm", "", csrf(get(staff, "/").body())).statusCode());
+            assertEquals(302, post(manager, path + "/confirm", "", token).statusCode());
+            assertEquals(7, quantity(first));
+            assertEquals(5, quantity(second));
+            var id = receiptId(path);
+            String code = transactions.execute(s -> {
+                var r = receipts.findById(id).orElseThrow();
+                assertEquals(ReceiptState.COMPLETED, r.getState());
+                assertEquals("Nhập kiểm thử", r.getNote());
+                assertNotNull(r.getReceivedAt());
+                assertNotNull(r.getEnteredByName());
+                assertEquals(2, r.getLines().size());
+                var l = r.getLines().stream().filter(x -> x.getProductId().equals(first)).findFirst().orElseThrow();
+                assertEquals(3, l.getQuantityBefore().intValue());
+                assertEquals(7, l.getQuantityAfter().intValue());
+                assertEquals(prefix + "-01", l.getSkuSnapshot());
+                return r.getReceiptCode();
+            });
+            assertNotNull(code);
+            var history = get(owner, "/inventory/receipts?product=" + enc(first.toString()));
+            assertEquals(200, history.statusCode());
+            assertTrue(history.body().contains(code));
+            assertFalse(get(owner, "/inventory/receipts?product=" + enc(other.toString())).body().contains(code));
+            var details = get(owner, path);
+            assertEquals(200, details.statusCode());
+            assertTrue(details.body().contains("Nhập kiểm thử"));
+            assertTrue(details.body().contains("Hoàn tất"));
+            transactions.executeWithoutResult(s -> catalog.findById(first).orElseThrow().changeStatus(ProductStatus.INACTIVE));
+            assertTrue(get(owner, "/inventory/receipts?product=" + enc(first.toString())).body().contains(code));
+            // Xác nhận lại không kiểm lại trạng thái PRD, không tăng tồn lần hai.
+            assertEquals(302, post(manager, path + "/confirm", "", token).statusCode());
+            assertEquals(400, post(manager, path + "/update", line(first, 9), token).statusCode());
+            assertEquals(400, post(manager, path + "/cancel", "", token).statusCode());
+            assertEquals(7, quantity(first));
+            assertEquals(5, quantity(second));
+            assertEquals(code, receipts.findById(id).orElseThrow().getReceiptCode());
+        }
+    }
+
+    @Test
+    void rejectsInvalidDraftAndCancelsWithoutChangingStock() throws Exception {
+        var active = create("01", "Đang bán", true, 2);
+        var inactive = create("02", "Ngừng bán", false, 0);
+        try (var owner = login(AccountRoles.OWNER, false)) {
+            String path = createReceipt(owner);
+            String token = csrf(get(owner, path).body());
+            assertEquals(400, post(owner, path + "/confirm", "", token).statusCode());
+            assertEquals(400, post(owner, path + "/add", line(active, 0), token).statusCode());
+            assertEquals(400, post(owner, path + "/add", line(inactive, 1), token).statusCode());
+            assertEquals(400, post(owner, path + "/add", line(active, 1) + "&quantity=2", token).statusCode());
+            assertEquals(403, post(owner, path + "/add", line(active, 1), null).statusCode());
+            assertEquals(302, post(owner, path + "/add", line(active, 1), token).statusCode());
+            transactions.executeWithoutResult(s -> catalog.findById(active).orElseThrow().changeStatus(ProductStatus.INACTIVE));
+            assertEquals(400, post(owner, path + "/confirm", "", token).statusCode());
+            assertEquals(2, quantity(active));
+            assertEquals(ReceiptState.DRAFT, receipts.findById(receiptId(path)).orElseThrow().getState());
+            assertEquals(302, post(owner, path + "/cancel", "", token).statusCode());
+            assertEquals(404, get(owner, path).statusCode());
+            assertEquals(2, quantity(active));
+        }
+    }
+
+    @Test
+    void rollsBackAllReceiptLinesWhenLaterQuantityOverflows() throws Exception {
+        var a = create("01", "Dòng A", true, 1);
+        var b = create("02", "Dòng B", true, 1);
+        var sorted = java.util.stream.Stream.of(a, b)
+                .sorted(java.util.Comparator.comparing(ProductIdentifier::toString)).toList();
+        var first = sorted.getFirst();
+        var second = sorted.getLast();
+        var before = stock.readStock(first, "fixture", "fixture", true);
+        try (var manager = login(AccountRoles.MANAGER, false)) {
+            String path = createReceipt(manager);
+            String token = csrf(get(manager, path).body());
+            assertEquals(302, post(manager, path + "/add", line(first, 2), token).statusCode());
+            assertEquals(302, post(manager, path + "/add", line(second, Integer.MAX_VALUE), token).statusCode());
+            assertEquals(400, post(manager, path + "/confirm", "", token).statusCode());
+            assertEquals(before, stock.readStock(first, "fixture", "fixture", true));
+            assertEquals(1, quantity(second));
+            transactions.executeWithoutResult(s -> {
+                var r = receipts.findById(receiptId(path)).orElseThrow();
+                assertEquals(ReceiptState.DRAFT, r.getState());
+                assertNull(r.getReceiptCode());
+                assertTrue(r.getLines().stream().allMatch(l -> l.getQuantityBefore() == null && l.getQuantityAfter() == null));
+            });
+            assertEquals(302, post(manager, path + "/update", line(second, 3), token).statusCode());
+            assertEquals(302, post(manager, path + "/confirm", "", token).statusCode());
+            assertEquals(3, quantity(first));
+            assertEquals(4, quantity(second));
+        }
+    }
+
+    @Test
+    void rollsBackReceiptWhenDatabaseRejectsCompletion() throws Exception {
+        var pid = create("01", "Lỗi ghi phiếu", true, 2);
+        var before = stock.readStock(pid, "fixture", "fixture", true);
+        try (var manager = login(AccountRoles.MANAGER, false)) {
+            String path = createReceipt(manager);
+            String token = csrf(get(manager, path).body());
+            assertEquals(302, post(manager, path + "/add", line(pid, 5), token).statusCode());
+            String code = "PN-" + receiptId(path).toString().toUpperCase(java.util.Locale.ROOT);
+            // Chỉ chạy trên schema test đã được TestDatabaseGuard kiểm tra.
+            jdbc.execute("ALTER TABLE stock_receipt ADD CONSTRAINT it_inv_receipt_rollback CHECK (receipt_code <> '" + code + "')");
+            try {
+                assertEquals(503, post(manager, path + "/confirm", "", token).statusCode());
+                assertEquals(before, stock.readStock(pid, "fixture", "fixture", true));
+                var r = receipts.findById(receiptId(path)).orElseThrow();
+                assertEquals(ReceiptState.DRAFT, r.getState());
+                assertNull(r.getReceiptCode());
+            } finally {
+                jdbc.execute("ALTER TABLE stock_receipt DROP CHECK it_inv_receipt_rollback");
+            }
+            assertEquals(302, post(manager, path + "/confirm", "", token).statusCode());
+            assertEquals(7, quantity(pid));
+        }
+    }
+
+    @Test
+    void concurrentConfirmationsIncreaseStockOnlyOnce() throws Exception {
+        var pid = create("01", "Nhập đồng thời", true, 1);
+        try (var manager = login(AccountRoles.MANAGER, false);
+                var owner = login(AccountRoles.OWNER, false)) {
+            String path = createReceipt(manager);
+            String managerToken = csrf(get(manager, path).body());
+            String ownerToken = csrf(get(owner, path).body());
+            assertEquals(302, post(manager, path + "/add", line(pid, 4), managerToken).statusCode());
+            try (var pool = Executors.newFixedThreadPool(2)) {
+                var gate = new java.util.concurrent.CountDownLatch(1);
+                var one = pool.submit(() -> { gate.await(); return post(manager, path + "/confirm", "", managerToken); });
+                var two = pool.submit(() -> { gate.await(); return post(owner, path + "/confirm", "", ownerToken); });
+                gate.countDown();
+                assertEquals(302, one.get(30, TimeUnit.SECONDS).statusCode());
+                assertEquals(302, two.get(30, TimeUnit.SECONDS).statusCode());
+            }
+            assertEquals(5, quantity(pid));
+            assertEquals(ReceiptState.COMPLETED, receipts.findById(receiptId(path)).orElseThrow().getState());
+        }
+    }
+
+    private String createReceipt(HttpClient client) throws Exception {
+        var page = get(client, "/inventory/receipts/new");
+        assertEquals(200, page.statusCode());
+        var created = post(client, "/inventory/receipts", "", csrf(page.body()));
+        assertEquals(302, created.statusCode());
+        String path = URI.create(created.headers().firstValue("Location").orElseThrow()).getPath();
+        receiptFixtures.add(receiptId(path));
+        assertEquals(200, get(client, path).statusCode());
+        return path;
+    }
+
+    private static UUID receiptId(String path) {
+        return UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+    }
+
+    private static String line(ProductIdentifier pid, int qty) {
+        return "product=" + enc(pid.toString()) + "&quantity=" + qty;
+    }
+
+    private int quantity(ProductIdentifier pid) {
+        return stock.readStock(pid, "fixture", "fixture", true).quantity();
     }
 
     private static String thresholdPath(ProductIdentifier id) {
