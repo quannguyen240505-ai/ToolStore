@@ -8,6 +8,8 @@ import jakarta.servlet.http.HttpServletResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.UUID;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
@@ -15,6 +17,7 @@ import org.junit.jupiter.api.Test;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.salespointframework.useraccount.Password.UnencryptedPassword;
 import org.salespointframework.useraccount.UserAccount;
+import org.salespointframework.useraccount.Role;
 import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 import org.salespointframework.useraccount.UserAccountManagement;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -170,11 +173,90 @@ class SaleAccountHandoffIT {
         }
     }
 
+    @Test
+    void ownerLockEndsOpenAndUnlockDoesNotRestoreOldAttempt() throws Exception {
+        var owner = register(AccountRoles.OWNER);
+        var staff = register();
+        try (var admin = new CartSaleBrowser(port); var browser = new CartSaleBrowser(port);
+                var next = new CartSaleBrowser(port)) {
+            admin.login(owner.getUsername(), PASSWORD);
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            var path = "/account/" + staff.getId();
+
+            // ACC thực sự vô hiệu phiên sau commit, callback SALE phải kết thúc OPEN.
+            assertEquals(302, admin.postForm(path + "/lock", Map.of()).statusCode());
+            assertFalse(users.get(staff.getId()).orElseThrow().isEnabled());
+            assertEquals(302, browser.get("/account/password").statusCode());
+            assertStateAndCart(id, CheckoutState.ENDED);
+
+            assertEquals(302, admin.postForm(path + "/unlock", Map.of()).statusCode());
+            next.login(staff.getUsername(), PASSWORD);
+            assertEquals(200, next.get("/account/password").statusCode());
+            assertStateAndCart(id, CheckoutState.ENDED);
+        }
+    }
+
+    @Test
+    void ownerResetAndTemporaryPasswordChangeDoNotCancelProcessingButRevokeT2Context() throws Exception {
+        var owner = register(AccountRoles.OWNER);
+        var staff = register();
+        try (var admin = new CartSaleBrowser(port); var browser = new CartSaleBrowser(port);
+                var next = new CartSaleBrowser(port)) {
+            admin.login(owner.getUsername(), PASSWORD);
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            var accepted = acceptInRealSession(browser, id);
+            var path = "/account/" + staff.getId() + "/reset";
+
+            // Dùng nghiệp vụ ACC-05 thật thay vì sửa trực tiếp security_version trong DB.
+            var reset = admin.postForm(path, Map.of());
+            assertEquals(200, reset.statusCode());
+            var credential = Pattern.compile("id=\"temporary-credential\"[^>]*value=\"([^\"]+)\"")
+                    .matcher(reset.body());
+            assertTrue(credential.find(), "Thiếu thông tin mật khẩu tạm trong form kiểm thử");
+            String temporary = credential.group(1);
+            assertTrue(profiles.findById(staff.getId()).orElseThrow().mustChangePassword());
+            assertEquals(302, browser.get("/account/password").statusCode());
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+            assertThrows(AccessDeniedException.class,
+                    () -> transactions.executeWithoutResult(status -> finalizer.lockAcceptedCheckout(id, accepted)));
+
+            next.login(staff.getUsername(), temporary);
+            String replacement = "local-sale-password-changed";
+            assertEquals(302, next.postForm("/account/password", Map.of(
+                    "current", temporary, "newPassword", replacement, "confirmation", replacement)).statusCode());
+            var profile = profiles.findById(staff.getId()).orElseThrow();
+            assertFalse(profile.mustChangePassword());
+            assertTrue(profile.securityVersion() > accepted.securityVersion());
+            assertThrows(AccessDeniedException.class,
+                    () -> transactions.executeWithoutResult(status -> finalizer.lockAcceptedCheckout(id, accepted)));
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+        }
+    }
+
+    private void assertStateAndCart(UUID id, CheckoutState expected) {
+        transactions.executeWithoutResult(status -> {
+            var attempt = attempts.findById(id).orElseThrow();
+            assertEquals(expected, attempt.getState());
+            assertNull(attempt.getResult());
+            assertEquals(expected == CheckoutState.PROCESSING, attempt.getPayment() != null);
+            var cart = carts.findById(attempt.getCartId()).orElseThrow();
+            assertEquals(1, cart.getVersion());
+            assertEquals(2, cart.lines().getFirst().getQuantity());
+            assertEquals(125_000L, cart.lines().getFirst().getLastSeenUnitPriceVnd());
+        });
+    }
+
     private UserAccount register() {
+        return register(AccountRoles.STAFF);
+    }
+
+    private UserAccount register(Role role) {
         String unique = UUID.randomUUID().toString();
         return transactions.execute(status -> {
             var account = users.create("handoff-" + unique, UnencryptedPassword.of(PASSWORD),
-                    unique + "@fixture.test", AccountRoles.STAFF);
+                    unique + "@fixture.test", role);
             accounts.add(account.getId());
             profiles.save(AccountProfileFixtures.profile(account, unique, false));
             return account;
