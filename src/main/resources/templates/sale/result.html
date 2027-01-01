@@ -1,0 +1,52 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Kết quả bán hàng', ${role}, 'cart', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <h1 class="mb-4" th:text="${result.state.name() == 'PROCESSING' ? 'Đang xử lý bán hàng' : 'Kết quả bán hàng'}"></h1>
+    <section class="ts-panel text-center d-grid gap-3 align-content-center py-5">
+        <th:block th:switch="${result.state.name()}">
+            <th:block th:case="'PROCESSING'">
+                <div class="mx-auto ts-badge ts-badge--warning">Đang xử lý</div>
+                <h2>Đang xác định kết quả giao dịch</h2>
+                <p class="ts-muted mb-0">Không gửi lại giao dịch, không sửa giỏ hoặc đổi phương thức thanh toán.</p>
+                <p class="ts-muted mb-0">Nếu mất kết nối hoặc hết phiên, đăng nhập lại để kiểm tra đúng lượt đã tiếp nhận.</p>
+                <button type="button" class="ts-button ts-button--primary mx-auto" disabled>Kiểm tra kết quả</button>
+            </th:block>
+            <th:block th:case="'COMPLETED'">
+                <div class="mx-auto ts-badge ts-badge--success">Thành công</div>
+                <h2>Bán hàng thành công</h2>
+                <p class="ts-muted mb-0">Đã ghi nhận đơn hàng và cập nhật tồn kho.</p>
+                <strong class="ts-total" th:text="${result.orderCode}"></strong>
+                <div th:if="${payment != null}" class="d-grid gap-2">
+                    <div>Tổng tiền: <strong th:text="${#numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong></div>
+                    <div th:text="${payment.method.name() == 'CASH' ? 'Phương thức: Tiền mặt' : 'Phương thức: Chuyển khoản mô phỏng'}"></div>
+                    <th:block th:if="${payment.method.name() == 'CASH'}">
+                        <div>Tiền khách đưa: <strong th:text="${#numbers.formatInteger(payment.cashGivenVnd, 1, 'POINT') + ' ₫'}"></strong></div>
+                        <div>Tiền trả lại: <strong th:text="${#numbers.formatInteger(payment.changeVnd, 1, 'POINT') + ' ₫'}"></strong></div>
+                    </th:block>
+                    <div th:if="${payment.method.name() == 'BANK_TRANSFER'}" th:text="|Mã giao dịch mô phỏng: ${payment.transferCode}|"></div>
+                </div>
+                <button type="button" class="ts-button ts-button--primary mx-auto" disabled>Tiếp tục bán hàng</button>
+            </th:block>
+            <th:block th:case="'FAILED'">
+                <div class="mx-auto ts-badge ts-badge--danger">Thất bại</div>
+                <h2>Không hoàn tất bán hàng</h2>
+                <p th:text="${result.message}" class="ts-muted mb-0"></p>
+                <p>Giỏ hàng được giữ nguyên. Không ghi nhận đơn hoặc giảm tồn.</p>
+                <p class="ts-muted mb-0">Khi thanh toán lại, hệ thống kiểm tra giá hiện hành.</p>
+                <button type="button" class="ts-button ts-button--primary mx-auto" disabled>Quay lại giỏ hàng</button>
+            </th:block>
+            <th:block th:case="'ENDED'">
+                <h2>Lượt thanh toán đã kết thúc</h2>
+                <p th:if="${endReason != null and !endReason.isBlank()}" class="ts-muted mb-0" th:text="${endReason}"></p>
+                <p class="ts-muted mb-0">Giỏ hàng được giữ nguyên. Khi thanh toán lại, hệ thống kiểm tra giá hiện hành.</p>
+                <button type="button" class="ts-button ts-button--primary mx-auto" disabled>Quay lại giỏ hàng</button>
+            </th:block>
+            <th:block th:case="*"><h2>Lượt thanh toán chưa được tiếp nhận</h2></th:block>
+        </th:block>
+    </section>
+</section>
+</body>
+</html>
+

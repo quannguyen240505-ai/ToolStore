@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Bán hàng tại quầy', ${role}, 'cart', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div class="mb-4">
+        <h1>Bán hàng tại quầy</h1>
+        <p class="ts-muted mb-0">Chọn sản phẩm và quản lý giỏ hàng của bạn.</p>
+    </div>
+    <div th:if="${problem != null and !problem.isEmpty()}" th:insert="~{fragments/components/alert :: alert(${problem}, ${noticeKind == 'success' ? 'success' : 'danger'})}"></div>
+    <div th:if="${!readError and hasIssues}"
+         th:insert="~{fragments/components/alert :: alert('Thông tin giỏ hàng đã thay đổi. Xem đầy đủ cảnh báo từng dòng trước khi xác nhận tổng tiền.', 'warning')}"></div>
+    <div th:if="${frozen}" th:insert="~{fragments/components/alert :: alert('Giỏ hàng đang được sử dụng trong một lượt thanh toán. Không thể sửa giỏ lúc này.', 'warning')}"></div>
+    <div class="row g-3 align-items-start">
+        <div class="col-12 col-xl-6">
+            <section class="ts-panel p-0 overflow-hidden">
+                <div class="p-3">
+                    <h2 class="h5 mb-3">Sản phẩm</h2>
+                    <div th:replace="~{fragments/components/search :: search('cart-search', 'keyword', 'Tìm sản phẩm', 'Tìm mã hoặc tên sản phẩm…', ${keyword})}"></div>
+                </div>
+                <div th:if="${readError}" th:insert="~{fragments/components/empty-state :: empty('Lỗi truy xuất dữ liệu', 'Vui lòng thử lại.') }"></div>
+                <div th:if="${!readError and products.isEmpty()}"
+                     th:insert="~{fragments/components/empty-state :: empty('Không tìm thấy sản phẩm', 'Thử từ khóa khác.')}"></div>
+                <div th:if="${!readError and !products.isEmpty()}" class="ts-table-wrap">
+                    <table class="ts-table">
+                        <thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="text-end">Đơn giá</th>
+                            <th scope="col" class="text-end">Tồn</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+                        <tbody><tr th:each="item : ${products}">
+                            <td><strong th:text="${item.name}"></strong><div class="ts-muted small" th:text="${item.sku}"></div></td>
+                            <td class="text-end text-nowrap" th:text="${#numbers.formatInteger(item.unitPriceVnd, 1, 'POINT') + ' ₫'}"></td>
+                            <td class="text-end"><span th:if="${item.availableQuantity > 0}" th:text="${item.availableQuantity}"></span>
+                                <span th:if="${item.availableQuantity == 0}"><span th:replace="~{fragments/components/badge :: badge('Hết hàng','danger')}"></span></span></td>
+                            <td class="text-end"><button type="button" class="ts-button" disabled
+                                    th:aria-label="|Thêm ${item.name}|">Thêm</button></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+        <div class="col-12 col-xl-6">
+            <section class="ts-panel p-0 overflow-hidden">
+                <div class="d-flex align-items-center justify-content-between gap-2 p-3">
+                    <h2 class="h5 mb-0" th:text="|Giỏ hàng (${readError ? '—' : cartLines.size()})|">Giỏ hàng</h2>
+                    <button type="button" class="btn btn-link text-danger text-decoration-none p-0"
+                            data-bs-toggle="modal" data-bs-target="#cart-clear" th:disabled="${readError or cartLines.isEmpty() or frozen}">Làm trống giỏ</button>
+                </div>
+                <div th:if="${readError}" th:insert="~{fragments/components/empty-state :: empty('Không thể tải giỏ hàng', 'Dữ liệu đã lưu không thay đổi.')}"></div>
+                <div th:if="${!readError and cartLines.isEmpty()}"
+                     th:insert="~{fragments/components/empty-state :: empty('Giỏ hàng đang trống', 'Thêm sản phẩm để bắt đầu bán hàng.')}"></div>
+                <div th:if="${!readError and !cartLines.isEmpty()}" class="ts-table-wrap">
+                    <table class="ts-table">
+                        <thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="text-end">SL</th>
+                            <th scope="col" class="text-end">Thành tiền</th><th scope="col"><span class="visually-hidden">Thao tác</span></th></tr></thead>
+                        <tbody><tr th:each="line, stat : ${cartLines}">
+                            <td><strong th:text="${line.productName}"></strong>
+                                <div class="small ts-muted" th:text="|${line.sku} · ${#numbers.formatInteger(line.unitPriceVnd, 1, 'POINT')} ₫|"></div>
+                                <div th:if="${line.priceChanged()}" class="small text-warning-emphasis"
+                                     th:text="|Đổi giá: ${#numbers.formatInteger(line.lastSeenUnitPriceVnd, 1, 'POINT')} ₫ → ${#numbers.formatInteger(line.unitPriceVnd, 1, 'POINT')} ₫|"></div>
+                                <div th:each="issue : ${line.issues}" class="small text-danger" th:switch="${issue.name()}">
+                                    <span th:case="'NOT_FOR_SALE'">Ngừng kinh doanh</span>
+                                    <span th:case="'OUT_OF_STOCK'">Hết hàng</span>
+                                    <span th:case="'INSUFFICIENT_STOCK'">Không đủ tồn kho</span>
+                                </div>
+                            </td>
+                            <td class="text-end"><input type="text" inputmode="numeric" class="ts-input text-end"
+                                    size="3" th:value="${line.quantity}" th:aria-label="|Số lượng ${line.productName}|" disabled></td>
+                            <td class="text-end fw-bold text-nowrap" th:text="${#numbers.formatInteger(line.lineTotalVnd(), 1, 'POINT') + ' ₫'}"></td>
+                            <td><button type="button" class="btn btn-link text-danger p-0 text-decoration-none"
+                                        data-bs-toggle="modal" th:attr="data-bs-target=|#cart-remove-${stat.index}|"
+                                        th:disabled="${frozen}" th:aria-label="|Xóa ${line.productName}|">Xóa</button></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+                <div class="p-3 d-grid gap-3">
+                    <div class="d-flex align-items-center justify-content-between gap-2">
+                        <span>Tổng tiền</span><strong class="ts-total" th:text="${readError ? '—' : #numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong>
+                    </div>
+                    <button class="ts-button ts-button--primary w-100" type="button" data-bs-toggle="modal" data-bs-target="#sale-total"
+                            th:disabled="${readError or !eligible or frozen}">Tiếp tục thanh toán</button>
+                    <button th:if="${processing == true}" class="ts-button w-100" type="button" disabled>Kiểm tra kết quả lượt đang xử lý</button>
+                </div>
+            </section>
+        </div>
+    </div>
+    <!-- Dialog có thể xem trước, nút ghi vẫn khóa cho tới khi controller nghiệp vụ được tích hợp. -->
+    <th:block th:each="line, stat : ${cartLines}">
+        <div th:replace="~{fragments/components/modal :: modal(|cart-remove-${stat.index}|, 'Xóa sản phẩm', |Xóa ${line.productName} khỏi giỏ hàng?|, ~{::removeAction})}"></div>
+    </th:block>
+    <div th:replace="~{fragments/components/modal :: modal('cart-clear', 'Làm trống giỏ hàng', 'Xóa tất cả sản phẩm khỏi giỏ hàng?', ~{::clearAction})}"></div>
+    <div th:replace="~{fragments/components/modal :: modal('sale-total', 'Xác nhận tổng tiền', |Tổng thanh toán: ${#numbers.formatInteger(totalVnd, 1, 'POINT')} ₫|, ~{::totalAction})}"></div>
+</section>
+<th:block th:fragment="removeAction"><button class="ts-button ts-button--danger" type="button" disabled>Xóa sản phẩm</button></th:block>
+<th:block th:fragment="clearAction"><button class="ts-button ts-button--danger" type="button" disabled>Làm trống giỏ</button></th:block>
+<th:block th:fragment="totalAction"><button class="ts-button ts-button--primary" type="button" disabled>Xác nhận tổng tiền</button></th:block>
+</body>
+</html>
+

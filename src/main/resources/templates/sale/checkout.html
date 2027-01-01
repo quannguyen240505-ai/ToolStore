@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Thanh toán', ${role}, 'cart', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div class="d-flex justify-content-between align-items-start flex-wrap gap-2 mb-4">
+        <div><h1>Thanh toán</h1><p class="ts-muted mb-0">Kiểm tra thông tin trước khi xác nhận bán hàng.</p></div>
+        <div class="ts-muted">Giỏ hàng › <strong>Thanh toán</strong></div>
+    </div>
+    <div th:insert="~{fragments/components/alert :: alert('Đơn giá đã được xác nhận và giữ trong lượt thanh toán này.', 'success')}"></div>
+    <div class="row g-3 align-items-start">
+        <div class="col-12 col-lg-8">
+            <section class="ts-panel mb-3">
+                <h2 class="h5 mb-3">Phương thức thanh toán</h2>
+                <div class="row g-2 mb-3">
+                    <div class="col"><button type="button" class="ts-button w-100" th:classappend="${isCash ? 'ts-button--outline' : ''}"
+                         th:attr="aria-pressed=${isCash}" disabled>Tiền mặt</button></div>
+                    <div class="col"><button type="button" class="ts-button w-100" th:classappend="${isTransfer ? 'ts-button--outline' : ''}"
+                         th:attr="aria-pressed=${isTransfer}" disabled>Chuyển khoản mô phỏng</button></div>
+                </div>
+                <p th:if="${!isCash and !isTransfer}" class="ts-muted mb-0">Chọn phương thức để nhập thông tin thanh toán.</p>
+                <div th:if="${isCash}">
+                    <div class="ts-field">
+                        <label class="ts-field__label" for="cash-given">Tiền khách đưa (VND)</label>
+                        <input id="cash-given" class="ts-input" type="text" inputmode="numeric" placeholder="Nhập số tiền khách đưa"
+                               th:value="${cashInput}" th:attr="aria-invalid=${checkout.validationError != null}"
+                               aria-describedby="cash-error" disabled>
+                        <div id="cash-error" class="ts-field__error" th:text="${checkout.validationError}"></div>
+                        <p th:if="${checkout.shortfallVnd != null}" class="ts-field__error mb-0"
+                           th:text="|Còn thiếu ${#numbers.formatInteger(checkout.shortfallVnd, 1, 'POINT')} ₫.|"></p>
+                    </div>
+                    <div class="d-flex justify-content-between border-top pt-3 mt-3">
+                        <span>Tiền thừa</span><strong th:text="${checkout.payment != null ? #numbers.formatInteger(checkout.payment.changeVnd, 1, 'POINT') + ' ₫' : '—'}"></strong>
+                    </div>
+                </div>
+                <div th:if="${isTransfer}">
+                    <p class="ts-muted">Giao dịch chuyển khoản được hệ thống mô phỏng, không kết nối ngân hàng thật.</p>
+                    <button type="button" class="ts-button" disabled>Kiểm tra chuyển khoản</button>
+                    <div th:if="${checkout.payment != null}" class="mt-3">
+                        <div th:insert="~{fragments/components/alert :: alert(|Giao dịch mô phỏng thành công · ${checkout.payment.transferCode}|, 'success')}"></div>
+                    </div>
+                </div>
+            </section>
+            <section class="ts-panel p-0 overflow-hidden">
+                <div class="p-3"><h2 class="h5 mb-0">Chi tiết giỏ đã xác nhận</h2></div>
+                <div class="ts-table-wrap">
+                    <table class="ts-table"><thead><tr><th scope="col">Sản phẩm</th><th scope="col" class="text-end">SL</th>
+                        <th scope="col" class="text-end">Đơn giá</th><th scope="col" class="text-end">Thành tiền</th></tr></thead>
+                        <tbody><tr th:each="line : ${checkout.lines}">
+                            <td><strong th:text="${productNames.get(line.productId.toString()) ?: line.sku}"></strong>
+                                <div class="small ts-muted" th:text="${line.sku}"></div></td>
+                            <td class="text-end" th:text="${line.quantity}"></td>
+                            <td class="text-end text-nowrap" th:text="${#numbers.formatInteger(line.unitPriceVnd, 1, 'POINT') + ' ₫'}"></td>
+                            <td class="text-end fw-bold text-nowrap" th:text="${#numbers.formatInteger(line.lineTotalVnd(), 1, 'POINT') + ' ₫'}"></td>
+                        </tr></tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+        <div class="col-12 col-lg-4">
+            <section class="ts-panel d-grid gap-3">
+                <h2 class="h5 mb-0">Tóm tắt thanh toán</h2>
+                <div class="d-flex justify-content-between"><span>Số sản phẩm</span><strong th:text="${itemCount}"></strong></div>
+                <div class="border-top pt-3"><div class="ts-muted">Tổng thanh toán</div>
+                    <strong class="ts-total" th:text="${#numbers.formatInteger(checkout.totalVnd, 1, 'POINT') + ' ₫'}"></strong></div>
+                <button class="ts-button ts-button--primary" type="button" disabled>Xác nhận bán hàng</button>
+                <button class="ts-button" type="button" data-bs-toggle="modal" data-bs-target="#sale-end">Quay lại giỏ hàng</button>
+                <button class="ts-button" type="button" data-bs-toggle="modal" data-bs-target="#sale-end">Hủy thanh toán</button>
+            </section>
+        </div>
+    </div>
+    <div th:replace="~{fragments/components/modal :: modal('sale-end', 'Kết thúc lượt thanh toán', 'Giỏ hàng được giữ nguyên. Lần thanh toán tiếp theo sẽ kiểm tra giá hiện hành.', ~{::endAction})}"></div>
+</section>
+<th:block th:fragment="endAction"><button class="ts-button ts-button--danger" type="button" disabled>Kết thúc lượt</button></th:block>
+</body>
+</html>
