@@ -39,6 +39,7 @@
             </th:block>
             <th:block th:case="'ENDED'">
                 <h2>Lượt thanh toán đã kết thúc</h2>
+                <p th:if="${endReason != null and !endReason.isBlank()}" class="ts-muted mb-0" th:text="${endReason}"></p>
                 <p class="ts-muted mb-0">Giỏ hàng được giữ nguyên. Khi thanh toán lại, hệ thống kiểm tra giá hiện hành.</p>
                 <button type="button" class="ts-button ts-button--primary mx-auto" disabled>Quay lại giỏ hàng</button>
             </th:block>
@@ -48,3 +49,4 @@
 </section>
 </body>
 </html>
+

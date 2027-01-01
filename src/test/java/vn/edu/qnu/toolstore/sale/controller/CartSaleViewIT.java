@@ -86,9 +86,37 @@ class CartSaleViewIT {
             assertTrue(warning.contains("Không đủ tồn kho"));
             assertTrue(warning.contains("Đổi giá:"));
             assertTrue(render(browser, "cart-empty").contains("Giỏ hàng đang trống"));
+            assertTrue(render(browser, "cart-added").contains("445.000 ₫"));
+            assertTrue(render(browser, "cart-removed").contains("85.000 ₫"));
+            var emptySearch = render(browser, "cart-search-empty");
+            assertTrue(emptySearch.contains("Không tìm thấy sản phẩm"));
+            assertTrue(emptySearch.contains("325.000 ₫"));
+            assertFalse(emptySearch.contains("Giỏ hàng đang trống"));
+            var priceOnly = render(browser, "cart-price-only");
+            assertTrue(priceOnly.contains("Đổi giá:"));
+            assertTrue(priceOnly.contains("355.000 ₫"));
+            assertFalse(priceOnly.contains("Không đủ tồn kho"));
+            assertFalse(priceOnly.contains("Ngừng kinh doanh"));
+            var quantityError = render(browser, "cart-quantity-error");
+            assertTrue(quantityError.contains("Số lượng phải là số nguyên dương"));
+            assertTrue(quantityError.contains("325.000 ₫"));
+            var saveError = render(browser, "cart-save-error");
+            assertTrue(saveError.contains("Không thể lưu giỏ hàng"));
+            assertTrue(saveError.contains("325.000 ₫"));
+            assertFalse(saveError.contains("<script>fixture</script>"));
+            assertTrue(saveError.contains("&lt;script&gt;fixture&lt;/script&gt;"));
+            var frozen = render(browser, "cart-frozen");
+            assertTrue(frozen.contains("Không thể sửa giỏ lúc này"));
+            assertTrue(frozen.contains("Kiểm tra kết quả lượt đang xử lý"));
+            assertTrue(frozen.matches("(?s).*<button[^>]*data-bs-target=\"#sale-total\"[^>]*disabled[^>]*>Tiếp tục thanh toán</button>.*"));
+            assertTrue(render(browser, "cart-after-sale").contains("Giỏ hàng đang trống"));
             var failure = render(browser, "cart-error");
             assertTrue(failure.contains("Không thể tải giỏ hàng"));
             assertFalse(failure.contains("325.000 ₫"));
+            var cashEmpty = render(browser, "cash-empty");
+            assertTrue(cashEmpty.contains("Tiền khách đưa (VND)"));
+            assertFalse(cashEmpty.contains("Còn thiếu"));
+            assertFalse(cashEmpty.contains("75.000 ₫"));
             var cash = render(browser, "cash-short");
             assertTrue(cash.contains("Còn thiếu 25.000 ₫"));
             assertTrue(cash.contains("325.000 ₫"));
@@ -113,6 +141,14 @@ class CartSaleViewIT {
             assertTrue(completed.contains("75.000 ₫"));
             assertTrue(render(browser, "completed-transfer").contains("MO-PHONG-01"));
             assertTrue(render(browser, "ended").contains("Lượt thanh toán đã kết thúc"));
+            var transferFailed = render(browser, "bank-failed");
+            assertTrue(transferFailed.contains("Chuyển khoản mô phỏng thất bại."));
+            assertTrue(transferFailed.contains("Giỏ hàng được giữ nguyên"));
+            assertFalse(transferFailed.contains("Đã ghi nhận đơn hàng"));
+            var wrongTransfer = render(browser, "bank-wrong");
+            assertTrue(wrongTransfer.contains("Số tiền chuyển khoản không khớp tổng thanh toán."));
+            assertTrue(wrongTransfer.contains("kiểm tra giá hiện hành"));
+            assertFalse(wrongTransfer.contains("Đã ghi nhận đơn hàng"));
             // Các template chưa được nối route nghiệp vụ, không mở SecurityConfig tạm.
             assertEquals(403, browser.get("/cart").statusCode());
             assertEquals(403, browser.get("/sale/checkout").statusCode());
@@ -157,27 +193,44 @@ class CartSaleViewIT {
                             mv.addObject("links", Map.of("products", "/products"));
                             if (scenario.startsWith("cart")) {
                                 boolean warning = "cart-warning".equals(scenario);
+                                boolean priceOnly = "cart-price-only".equals(scenario);
                                 boolean readError = "cart-error".equals(scenario);
-                                boolean empty = readError || "cart-empty".equals(scenario);
+                                boolean frozen = "cart-frozen".equals(scenario);
+                                boolean empty = readError || List.of("cart-empty", "cart-after-sale").contains(scenario);
+                                boolean searchEmpty = "cart-search-empty".equals(scenario);
+                                boolean added = "cart-added".equals(scenario);
+                                boolean removed = "cart-removed".equals(scenario);
+                                long price = priceOnly ? 135_000L : 120_000L;
                                 mv.setViewName("cart/index");
-                                mv.addObject("keyword", "");
-                                mv.addObject("problem", readError ? "Không thể truy xuất giỏ." : "");
+                                mv.addObject("keyword", searchEmpty ? "ZZ-999" : "");
+                                mv.addObject("problem", switch (scenario) {
+                                    case "cart-error" -> "Không thể truy xuất giỏ.";
+                                    case "cart-added" -> "Thêm sản phẩm thành công.";
+                                    case "cart-removed" -> "Xóa sản phẩm thành công.";
+                                    case "cart-quantity-error" -> "Số lượng phải là số nguyên dương.";
+                                    case "cart-save-error" -> "Không thể lưu giỏ hàng. <script>fixture</script>";
+                                    default -> "";
+                                });
+                                mv.addObject("noticeKind", added || removed ? "success" : "danger");
                                 mv.addObject("readError", readError);
-                                mv.addObject("hasIssues", warning);
-                                mv.addObject("frozen", false);
+                                mv.addObject("hasIssues", warning || priceOnly);
+                                mv.addObject("frozen", frozen);
+                                mv.addObject("processing", frozen);
                                 mv.addObject("eligible", !warning && !empty);
-                                mv.addObject("products", List.of(
-                                        Map.of("name", "Kìm điện 8 inch", "sku", "SP-002", "unitPriceVnd", 120_000L, "availableQuantity", 3),
+                                mv.addObject("products", searchEmpty ? List.of() : List.of(
+                                        Map.of("name", "Kìm điện 8 inch", "sku", "SP-002", "unitPriceVnd", price, "availableQuantity", 3),
                                         Map.of("name", "Búa thép 500g", "sku", "SP-001", "unitPriceVnd", 85_000L, "availableQuantity", 32),
                                         Map.of("name", "Dao rọc giấy", "sku", "SP-007", "unitPriceVnd", 35_000L, "availableQuantity", 14),
                                         Map.of("name", "Mỏ lết 10 inch", "sku", "SP-004", "unitPriceVnd", 145_000L, "availableQuantity", 18),
                                         Map.of("name", "Tua vít 2 đầu", "sku", "SP-003", "unitPriceVnd", 42_000L, "availableQuantity", 0)));
-                                mv.addObject("cartLines", empty ? List.of() : List.of(
-                                        new CartLineView(P1, "SP-002", "Kìm điện 8 inch", 2, warning ? 100_000L : 120_000L,
-                                                120_000, warning ? 1 : 3, warning ? List.of(CartLineView.Issue.NOT_FOR_SALE,
-                                                        CartLineView.Issue.INSUFFICIENT_STOCK) : List.of()),
-                                        new CartLineView(P2, "SP-001", "Búa thép 500g", 1, 85_000, 85_000, 32, List.of())));
-                                mv.addObject("totalVnd", empty ? 0L : 325_000L);
+                                var second = new CartLineView(P2, "SP-001", "Búa thép 500g", 1, 85_000, 85_000, 32, List.of());
+                                List<CartLineView> cartLines = empty ? List.of() : removed ? List.of(second) : List.of(
+                                        new CartLineView(P1, "SP-002", "Kìm điện 8 inch", added ? 3 : 2,
+                                                warning ? 100_000L : 120_000L, price, warning ? 1 : 3,
+                                                warning ? List.of(CartLineView.Issue.NOT_FOR_SALE,
+                                                        CartLineView.Issue.INSUFFICIENT_STOCK) : List.of()), second);
+                                mv.addObject("cartLines", cartLines);
+                                mv.addObject("totalVnd", cartLines.stream().mapToLong(CartLineView::lineTotalVnd).sum());
                             } else if (scenario.startsWith("cash") || scenario.startsWith("transfer") || "choose".equals(scenario)) {
                                 boolean cash = scenario.startsWith("cash");
                                 boolean transfer = scenario.startsWith("transfer");
@@ -186,7 +239,7 @@ class CartSaleViewIT {
                                 mv.setViewName("sale/checkout");
                                 mv.addObject("isCash", cash);
                                 mv.addObject("isTransfer", transfer);
-                                mv.addObject("cashInput", invalid ? "-1" : shortage ? "300000" : "400000");
+                                mv.addObject("cashInput", invalid ? "12.5" : shortage ? "300000" : "cash-empty".equals(scenario) ? "" : "400000");
                                 mv.addObject("productNames", Map.of(P1.toString(), "Kìm điện 8 inch",
                                         P2.toString(), "Búa thép 500g"));
                                 mv.addObject("itemCount", 3);
@@ -200,6 +253,11 @@ class CartSaleViewIT {
                             } else {
                                 mv.setViewName("sale/result");
                                 mv.addObject("totalVnd", 325_000L);
+                                mv.addObject("endReason", switch (scenario) {
+                                    case "bank-failed" -> "Chuyển khoản mô phỏng thất bại.";
+                                    case "bank-wrong" -> "Số tiền chuyển khoản không khớp tổng thanh toán.";
+                                    default -> null;
+                                });
                                 mv.addObject("payment", "completed".equals(scenario) ? PaymentInfo.cash(400_000, 75_000)
                                         : "completed-transfer".equals(scenario) ? PaymentInfo.transfer("MO-PHONG-01") : null);
                                 mv.addObject("result", switch (scenario) {
@@ -207,7 +265,7 @@ class CartSaleViewIT {
                                             new Order(org.salespointframework.useraccount.UserAccount.UserAccountIdentifier.of("fixture")).getId(),
                                             "DH-TEST0001");
                                     case "failed" -> SaleResult.failed(ATTEMPT, "Không đủ tồn kho.");
-                                    case "ended" -> SaleResult.status(ATTEMPT, CheckoutState.ENDED);
+                                    case "ended", "bank-failed", "bank-wrong" -> SaleResult.status(ATTEMPT, CheckoutState.ENDED);
                                     default -> SaleResult.status(ATTEMPT, CheckoutState.PROCESSING);
                                 });
                             }
@@ -218,3 +276,4 @@ class CartSaleViewIT {
         }
     }
 }
+

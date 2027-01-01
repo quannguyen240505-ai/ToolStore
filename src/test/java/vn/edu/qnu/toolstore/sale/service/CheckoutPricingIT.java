@@ -107,6 +107,47 @@ class CheckoutPricingIT {
         });
     }
 
+    @Test
+    void samePriceAndQuantityAfterCartMutationStillInvalidatesPreviousVersion() {
+        transactions.executeWithoutResult(tx -> {
+            tx.setRollbackOnly();
+            var product = product(85_000, ProductStatus.ACTIVE);
+            var cart = new StaffCart(FIXTURE);
+            var line = new CartLine(product.getId(), product.getSku(), 1, 85_000);
+            cart.put(line);
+            var preview = pricing.read(cart, MIDNIGHT);
+            // Giỏ thay đổi rồi trở về đúng nội dung cũ không được dùng lại preview.
+            cart.put(new CartLine(product.getId(), product.getSku(), 2, 85_000));
+            cart.put(line);
+            var current = pricing.read(cart, MIDNIGHT);
+            assertEquals(preview.totalVnd(), current.totalVnd());
+            assertNotEquals(preview.cartVersion(), current.cartVersion());
+            assertFalse(current.matches(preview));
+            assertTrue(current.matches(pricing.read(cart, MIDNIGHT)));
+        });
+    }
+
+    @Test
+    void priceReviewIsImmutableAndUsesSameInstantForAllProducts() {
+        transactions.executeWithoutResult(tx -> {
+            tx.setRollbackOnly();
+            var first = product(100_000, ProductStatus.ACTIVE);
+            var second = product(150_000, ProductStatus.ACTIVE);
+            var cart = new StaffCart(FIXTURE);
+            cart.put(new CartLine(first.getId(), first.getSku(), 1, 100_000));
+            cart.put(new CartLine(second.getId(), second.getSku(), 2, 150_000));
+            var review = pricing.read(cart, MIDNIGHT);
+            assertEquals(400_000, review.totalVnd());
+            assertTrue(review.priced().stream().allMatch(line -> MIDNIGHT.equals(line.product().asOf())));
+            assertThrows(UnsupportedOperationException.class, () -> review.priced().clear());
+            assertThrows(UnsupportedOperationException.class, () -> review.lines().clear());
+            cart.clear();
+            assertEquals(2, review.lines().size());
+            assertEquals(400_000, review.totalVnd());
+            assertFalse(pricing.read(cart, MIDNIGHT).matches(review));
+        });
+    }
+
     private ToolProduct product(long price, ProductStatus status) {
         return products.save(new ToolProduct("QA-" + UUID.randomUUID(), "Dụng cụ kiểm thử", price,
                 "Kìm", "Cái", "Kiểm thử", "fixture.png", null, null, null, Map.of(), status));
@@ -117,3 +158,4 @@ class CheckoutPricingIT {
                 MIDNIGHT.minusSeconds(3600), MIDNIGHT));
     }
 }
+
