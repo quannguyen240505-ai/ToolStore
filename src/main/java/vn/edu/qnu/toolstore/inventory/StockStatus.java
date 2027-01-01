@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.inventory.domain;
+package vn.edu.qnu.toolstore.inventory;
 
 public enum StockStatus {
     NORMAL,

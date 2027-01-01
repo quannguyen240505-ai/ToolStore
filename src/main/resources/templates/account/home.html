@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layouts/main :: layout('ToolStore', ${role}, '', ${userName}, null, false, ~{account/actions :: actions(false)}, ~{::content})}">
+      th:replace="~{layouts/main :: layout('ToolStore', ${role}, '', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
 <body>
 <section th:fragment="content">
     <div th:if="${param.passwordChanged}" th:insert="~{fragments/components/alert :: alert('Đã đổi mật khẩu thành công.', 'success')}"></div>

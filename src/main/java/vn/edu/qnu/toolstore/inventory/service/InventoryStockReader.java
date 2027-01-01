@@ -7,6 +7,7 @@ import org.salespointframework.inventory.UniqueInventory;
 import org.salespointframework.inventory.UniqueInventoryItem;
 import org.springframework.stereotype.Component;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.inventory.StockView;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 
 /** Internal read helper. Caller must authorize and resolve the catalog product. */

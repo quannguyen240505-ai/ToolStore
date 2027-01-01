@@ -1,6 +1,7 @@
 package vn.edu.qnu.toolstore.inventory.service;
 
 import java.util.Objects;
+import vn.edu.qnu.toolstore.inventory.StockView;
 import vn.edu.qnu.toolstore.inventory.domain.InventoryMetadata;
 
 /** Internal projection helper; not an authorization boundary. */

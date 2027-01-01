@@ -2,6 +2,7 @@ package vn.edu.qnu.toolstore.account.controller;
 
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.util.Map;
 import org.springframework.dao.DataAccessException;
 import org.springframework.stereotype.Controller;
 import org.springframework.transaction.TransactionException;
@@ -11,6 +12,7 @@ import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.dto.PasswordCommand;
 import vn.edu.qnu.toolstore.account.security.AccountSession;
 import vn.edu.qnu.toolstore.account.security.InvalidAccountSession;
@@ -48,6 +50,9 @@ class AuthController {
         var account = access.requireCurrentAccount();
         model.addAttribute("userName", account.fullName());
         model.addAttribute("role", account.role().getName());
+        model.addAttribute("links", account.role().equals(AccountRoles.OWNER)
+                ? Map.of("products", "/products", "account", AccountAdminController.PATH)
+                : Map.of("products", "/products"));
         return "account/home";
     }
 
@@ -57,6 +62,10 @@ class AuthController {
         model.addAttribute("passwordRequired", account.mustChangePassword());
         model.addAttribute("userName", account.fullName());
         model.addAttribute("role", account.mustChangePassword() ? "" : account.role().getName());
+        model.addAttribute("links", account.mustChangePassword() ? Map.of()
+                : (account.role().equals(AccountRoles.OWNER)
+                        ? Map.of("products", "/products", "account", AccountAdminController.PATH)
+                        : Map.of("products", "/products")));
         return "account/password";
     }
 

@@ -4,8 +4,8 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.salespointframework.catalog.Product.ProductIdentifier;
+import vn.edu.qnu.toolstore.inventory.StockStatus;
 import vn.edu.qnu.toolstore.inventory.domain.InventoryMetadata;
-import vn.edu.qnu.toolstore.inventory.domain.StockStatus;
 
 class StockViewMapperTest {
     private final LocalDateTime now = LocalDateTime.of(2026, 12, 31, 10, 0);

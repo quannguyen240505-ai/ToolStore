@@ -1,4 +1,4 @@
-package vn.edu.qnu.toolstore.account.domain;
+package vn.edu.qnu.toolstore.account;
 
 import java.util.List;
 import java.util.Optional;

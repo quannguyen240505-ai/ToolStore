@@ -1,8 +1,7 @@
-package vn.edu.qnu.toolstore.inventory.service;
+package vn.edu.qnu.toolstore.inventory;
 
 import static org.junit.jupiter.api.Assertions.*;
 import org.junit.jupiter.api.Test;
-import vn.edu.qnu.toolstore.inventory.domain.StockStatus;
 
 class StockViewTest {
     @Test

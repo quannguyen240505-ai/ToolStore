@@ -7,9 +7,12 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
+import org.springframework.dao.DataRetrievalFailureException;
+import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
+import vn.edu.qnu.toolstore.inventory.StockView;
 
-import org.salespointframework.catalog.Product;
 import org.salespointframework.catalog.Product.ProductIdentifier;
+import org.salespointframework.catalog.Product;
 import org.salespointframework.inventory.UniqueInventory;
 import org.salespointframework.inventory.UniqueInventoryItem;
 import org.salespointframework.quantity.Quantity;
@@ -17,6 +20,8 @@ import org.springframework.beans.factory.annotation.Qualifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.context.annotation.Proxyable;
+import org.springframework.context.annotation.ProxyType;
 
 import vn.edu.qnu.toolstore.inventory.domain.InventoryMetadata;
 import vn.edu.qnu.toolstore.inventory.domain.StockChange;
@@ -29,7 +34,8 @@ import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
  * User-facing inventory queries and threshold changes require ACC/PRD integration.
  */
 @Service
-public class InventoryService {
+@Proxyable(ProxyType.TARGET_CLASS)
+public class InventoryService implements InventoryStockAccess {
 
     private final UniqueInventory<UniqueInventoryItem> inventory;
     private final InventoryMetadataRepository metadata;
@@ -52,6 +58,7 @@ public class InventoryService {
      * Never reset existing stock or repair incomplete data silently.
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    @Override
     public void initializeStock(Product product) {
         Objects.requireNonNull(product, "product");
         var pid = Objects.requireNonNull(product.getId(), "product identifier");
@@ -68,6 +75,7 @@ public class InventoryService {
      * The caller supplies non-empty, distinct identifiers.
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    @Override
     public Map<ProductIdentifier, Integer> lockForSale(List<ProductIdentifier> ids) {
         Map<ProductIdentifier, Integer> available = new LinkedHashMap<>();
         for (var item : inventoryLocks.lockByProductIds(ids)) {
@@ -80,11 +88,23 @@ public class InventoryService {
         return Collections.unmodifiableMap(available);
     }
 
+    /** Read stock for a caller that has already checked product visibility and role. */
+    @Override
+    @Transactional(readOnly = true)
+    public StockView readStock(ProductIdentifier pid, String sku, String name, boolean includeMetadata) {
+        try {
+            return stockReader.read(pid, sku, name, includeMetadata);
+        } catch (IllegalStateException ex) {
+            throw new DataRetrievalFailureException("Không thể truy xuất dữ liệu tồn kho.", ex);
+        }
+    }
+
     /**
      * Internal availability query. The caller checks product status and authorization.
      * SALE must recheck the stock under lock before recording a sale.
      */
     @Transactional(readOnly = true)
+    @Override
     public boolean hasStock(ProductIdentifier pid, int quantity) {
         return stockReader.hasStock(pid, quantity);
     }
@@ -130,6 +150,7 @@ public class InventoryService {
      * agreed product identifier order. This method never decrements stock.
      */
     @Transactional(propagation = Propagation.MANDATORY)
+    @Override
     public void recordStockChange(ProductIdentifier pid) {
         Objects.requireNonNull(pid, "product identifier");
         var details = metadata.lockById(pid).orElseThrow(

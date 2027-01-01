@@ -29,7 +29,7 @@ public class SecurityConfig {
     @Bean
     SecurityFilterChain securityFilterChain(HttpSecurity http,
             @Qualifier("accountPrincipalLoader") UserDetailsService loader, PasswordEncoder encoder,
-            AccountAccessService access, SessionLifecycleService sessions) throws Exception {
+            AccountAccessService access, SessionLifecycleService sessions, AccountSessionRegistry registry) throws Exception {
         var provider = new DaoAuthenticationProvider(loader);
         provider.setPasswordEncoder(encoder);
         var redirects = new DefaultRedirectStrategy();
@@ -46,6 +46,15 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.HEAD, "/").permitAll()
                         .requestMatchers(HttpMethod.GET, PASSWORD).authenticated()
                         .requestMatchers(HttpMethod.POST, PASSWORD).authenticated()
+                        .requestMatchers(HttpMethod.GET, "/account", "/account/*/manage", "/account/*/edit",
+                                "/account/*/lock", "/account/*/unlock", "/account/*/role", "/account/*/reset").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.POST, "/account", "/account/*/edit", "/account/*/lock",
+                                "/account/*/unlock", "/account/*/role", "/account/*/reset").hasRole("OWNER")
+                        .requestMatchers(HttpMethod.GET, "/products/new", "/products/*/edit",
+                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers(HttpMethod.POST, "/products", "/products/*/edit",
+                                "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
+                        .requestMatchers(HttpMethod.GET, "/products", "/products/*", "/products/*/image").authenticated()
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {
@@ -82,7 +91,7 @@ public class SecurityConfig {
                             redirects.sendRedirect(request, response, LOGIN + failure);
                         })
                         .successHandler((request, response, authentication) -> {
-                            AccountSession.track(request.getSession(), sessions);
+                            AccountSession.track(request.getSession(), sessions, registry);
                             // The session guard checks the current flag on the redirected request.
                             redirects.sendRedirect(request, response, "/");
                         })

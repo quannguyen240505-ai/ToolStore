@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout(${editMode ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm'}, ${role}, 'products', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div class="d-flex flex-wrap gap-3 align-items-start justify-content-between mb-4">
+        <div>
+            <h1 th:text="${editMode ? 'Chỉnh sửa sản phẩm' : 'Thêm sản phẩm'}"></h1>
+            <p class="ts-muted mb-0"
+               th:text="${editMode ? 'Cập nhật thông tin sản phẩm. SKU, giá bán, trạng thái và tồn kho không thay đổi.' : 'Khai báo đầy đủ dữ liệu sản phẩm, hình ảnh bắt buộc và giá ban đầu VND.'}"></p>
+        </div>
+        <a class="ts-button ts-button--secondary"
+           th:href="${editMode ? '/products/' + view.product.productId : '/products'}">Quay lại</a>
+    </div>
+
+    <div class="ts-panel">
+        <form method="post" enctype="multipart/form-data" class="d-grid gap-4"
+              th:action="${editMode} ? @{/products/{id}/edit(id=${view.product.productId})} : @{/products}">
+            <div>
+                <h2 class="h5 mb-3">Thông tin chung</h2>
+                <div class="row row-cols-1 row-cols-md-3 g-3">
+                    <div th:if="${!editMode}">
+                        <div th:replace="~{fragments/components/input :: field('prd-sku','SKU *','sku','text',${fields?.get('sku')},'Ví dụ: SP-001',${errors?.get('sku')},true,false)}"></div>
+                    </div>
+                    <div th:if="${editMode}" class="ts-field">
+                        <label class="ts-field__label" for="prd-sku-ro">SKU (không thể thay đổi)</label>
+                        <input id="prd-sku-ro" class="ts-input" type="text" readonly th:value="${view.product.sku}">
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-name','Tên sản phẩm *','name','text',${fields?.get('name')},'Nhập tên sản phẩm',${errors?.get('name')},true,false)}"></div>
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-toolType','Loại dụng cụ *','toolType','text',${fields?.get('toolType')},'Ví dụ: Kìm, Búa, Tua vít',${errors?.get('toolType')},true,false)}"></div>
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-unit','Đơn vị tính *','unit','text',${fields?.get('unit')},'Cái, Bộ, Hộp...',${errors?.get('unit')},true,false)}"></div>
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-usage','Công dụng *','usage','text',${fields?.get('usage')},'Nhập công dụng dụng cụ',${errors?.get('usage')},true,false)}"></div>
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-dimension','Kích thước','dimension','text',${fields?.get('dimension')},'Tùy loại dụng cụ',${errors?.get('dimension')},false,false)}"></div>
+                    </div>
+                    <div>
+                        <div th:replace="~{fragments/components/input :: field('prd-brand','Thương hiệu','brand','text',${fields?.get('brand')},'Tùy chọn',${errors?.get('brand')},false,false)}"></div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="ts-field">
+                            <label class="ts-field__label" for="prd-description">Mô tả (tùy chọn)</label>
+                            <textarea id="prd-description" name="description" class="ts-input" rows="3"
+                                      placeholder="Nhập mô tả sản phẩm"
+                                      th:text="${fields?.get('description')}"></textarea>
+                            <span th:if="${errors?.get('description')}" class="ts-field__error"
+                                  th:text="${errors.get('description')}"></span>
+                        </div>
+                    </div>
+                    <div class="col-12 col-md-6">
+                        <div class="ts-field">
+                            <label class="ts-field__label" for="prd-specifications">Thông số kỹ thuật (mỗi dòng: Tên: Giá trị)</label>
+                            <textarea id="prd-specifications" name="specifications" class="ts-input" rows="3"
+                                      placeholder="Vật liệu: Thép Cr-V&#10;Cách điện: 1000V"
+                                      th:text="${fields?.get('specifications')}"></textarea>
+                            <span th:if="${errors?.get('specifications')}" class="ts-field__error"
+                                  th:text="${errors.get('specifications')}"></span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <hr class="my-0">
+
+            <div class="d-grid gap-2">
+                <h2 class="h5 mb-0" th:text="${editMode ? 'Hình ảnh sản phẩm (chọn tệp mới nếu muốn thay thế)' : 'Hình ảnh sản phẩm *'}"></h2>
+                <div th:if="${editMode}" class="d-flex align-items-center gap-3 mb-2">
+                    <img th:src="@{/products/{id}/image(id=${view.product.productId})}"
+                         th:alt="${view.product.name}" width="72" height="72"
+                         class="rounded border object-fit-cover">
+                    <span class="ts-muted small">Ảnh hiện tại sẽ được giữ nguyên nếu không chọn tệp mới.</span>
+                </div>
+                <div class="ts-field">
+                    <label class="ts-field__label" for="prd-image">Tệp hình ảnh (PNG, JPEG, GIF, WEBP — tối đa 1 MB)</label>
+                    <input id="prd-image" name="image" class="ts-input" type="file" accept="image/png,image/jpeg,image/gif,image/webp"
+                           th:required="${!editMode}">
+                    <span th:if="${errors?.get('image')}" class="ts-field__error" th:text="${errors.get('image')}"></span>
+                </div>
+            </div>
+
+            <hr class="my-0">
+
+            <div>
+                <h2 class="h5 mb-3">Giá bán và trạng thái</h2>
+                <div class="row row-cols-1 row-cols-md-2 g-3">
+                    <div th:if="${!editMode}">
+                        <div th:replace="~{fragments/components/input :: field('prd-initialPrice','Giá ban đầu (VND) *','initialPrice','text',${fields?.get('initialPrice')},'Nhập số nguyên dương',${errors?.get('initialPrice')},true,false)}"></div>
+                    </div>
+                    <div th:if="${editMode}" class="ts-field">
+                        <label class="ts-field__label" for="prd-price-ro">Giá hiện hành</label>
+                        <input id="prd-price-ro" class="ts-input" type="text" readonly
+                               th:value="${#numbers.formatInteger(view.product.unitPriceVnd, 1, 'POINT') + ' ₫'}">
+                    </div>
+
+                    <div th:if="${!editMode}" class="ts-field">
+                        <label class="ts-field__label" for="prd-create-status">Trạng thái kinh doanh *</label>
+                        <select id="prd-create-status" name="status" class="ts-input" required>
+                            <option value="ACTIVE" th:selected="${fields?.get('status') == null or fields.get('status') == 'ACTIVE'}">Đang kinh doanh</option>
+                            <option value="INACTIVE" th:selected="${fields?.get('status') == 'INACTIVE'}">Ngừng kinh doanh</option>
+                        </select>
+                        <span th:if="${errors?.get('status')}" class="ts-field__error" th:text="${errors.get('status')}"></span>
+                    </div>
+                    <div th:if="${editMode}" class="ts-field">
+                        <label class="ts-field__label" for="prd-status-ro">Trạng thái kinh doanh</label>
+                        <input id="prd-status-ro" class="ts-input" type="text" readonly
+                               th:value="${view.product.status.name() == 'ACTIVE' ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}">
+                    </div>
+                </div>
+            </div>
+
+            <div th:insert="~{fragments/components/alert :: alert(${editMode ? 'Thay đổi trạng thái được thực hiện tại màn hình chi tiết; tồn kho do INV quản lý.' : 'Sản phẩm mới có tồn ban đầu 0 và ngưỡng cảnh báo mặc định 5; không tự tạo phiếu nhập.'}, 'warning')}"></div>
+
+            <div class="d-flex flex-wrap gap-2 justify-content-end">
+                <a class="ts-button ts-button--secondary"
+                   th:href="${editMode ? '/products/' + view.product.productId : '/products'}">Hủy</a>
+                <button th:replace="~{fragments/components/button :: button(${editMode ? 'Lưu thay đổi' : 'Tạo sản phẩm'}, 'primary', 'submit', false)}"></button>
+            </div>
+        </form>
+    </div>
+</section>
+</body>
+</html>

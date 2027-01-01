@@ -227,3 +227,92 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Chạy `mvnw.cmd -Pmysql-it clean verify` với Java 25, MySQL 8.0.45 thật
   và schema riêng `toolstore_test`. **BUILD SUCCESS, 44/44 PASS**, gồm
   16 unit test và 28 integration test. 0 failure, 0 error, 0 skipped.
+
+## Issue #6 — Quản lý tài khoản và phân quyền ACC (31/12/2026)
+
+- Nhánh `feat/acc-account-management`, baseline develop
+  `aa3d07666393d482c71c2d2da918ec0a59dedb1f`. Đối chiếu UC-ACC-04/05,
+  Business Rules v1.3, Method Contracts ACC/PRD v0.3 và ODD v0.3.
+  Xem [ma trận truy vết](docs/ACC_ACCOUNT_MANAGEMENT.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 55/55 PASS** trong `01:19 min` (hoàn tất lúc `22:53:14`
+  ngày `31/12/2026`, UTC+7): gồm **19 unit test** và **36 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 44 ca regression Issue #5 giữ nguyên
+  và đã chạy PASS.
+- Bổ sung 3 unit test (`AccountInputValidatorTest`) và 8 integration test
+  (`AccountAdministrationIT`) kiểm chứng: khởi tạo OWNER duy nhất, phân quyền
+  HTTP/CSRF với OWNER/MANAGER/STAFF và phiên mật khẩu tạm, tạo/sửa tài khoản,
+  hai phiên OWNER tạo trùng username đồng thời, khóa/mở khóa/đổi vai trò,
+  đặt lại mật khẩu tài khoản hoạt động & khóa, thao tác lặp trả `409` không
+  thu hồi phiên, form validation `400` giữ dữ liệu, chặn tiêm trường `username`/`role`,
+  truy cập ID không hợp lệ/OWNER trả `404`, rollback bằng `CHECK` tạm trên
+  schema test, và fallback `admin-credential-fallback.html` (HTTP `200`,
+  `Cache-Control: no-store`) khi tạo/reset đã commit nhưng truy vấn nạp lại
+  danh sách trong `showCredential()` thất bại.
+- Giữ nguyên `recheckForWrite(ctx): void`, cấu hình CI, dependency và
+  `TestDatabaseGuard`.
+- Quân đã xác nhận đồng ý hai điểm: (1) chuẩn hóa email trim/lowercase và
+  SĐT Việt Nam 10 chữ số (`+84` → `0`); (2) bản sửa tối thiểu hai biểu thức
+  `links.get(key)` trong fragment `nav-item.html` (Shared UI).
+- Giao diện đối chiếu source plugin Completion/Rearrange v0.4 và render
+  qua HTTP. Chưa đối chiếu hình ảnh trực tiếp trên canvas Figma vì giới
+  hạn lượt đọc MCP. Code review và tích hợp vào develop đang chờ.
+
+## Issue #7 — Quản lý danh mục sản phẩm PRD (01/01/2027)
+
+- Nhánh `feat/prd-product-catalog`, baseline `develop`
+  `bb32744c7ff1c448f74bedcfd237faf2ac66a606` (sau khi PR #24 đã merge).
+  Đối chiếu UC-PRD-01/02, Business Rules v1.3, Method Contracts ACC/PRD v0.3,
+  ODD v0.3 và UI/UX v0.4. Xem [ma trận truy vết](docs/PRD_PRODUCT_CATALOG.md).
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập, schema riêng `toolstore_test` tại
+  `localhost:33306` với isolation `READ_COMMITTED` và `TestDatabaseGuard`.
+  **BUILD SUCCESS, 65/65 PASS** trong `01:13 min` (hoàn tất lúc `07:51:22`
+  ngày `01/01/2027`, UTC+7): gồm **26 unit test** và **39 integration test**,
+  0 failure, 0 error, 0 skipped. Toàn bộ 55 ca regression Issue #5/#6/M03
+  giữ nguyên và đã chạy PASS.
+- Bổ sung 7 unit test (`ToolProductTest`, `ProductInputValidatorTest`,
+  `ProductImageStorageTest`) và 3 integration test tổng hợp trên MySQL thật
+  (`ProductCatalogIT`) kiểm chứng: giao kèo `ProductCatalogService`
+  (`getProduct`, `isActive`, `getSaleProduct`, `lockProducts` theo
+  `Comparator.comparing(ProductIdentifier::toString)` và khóa đồng thời MySQL),
+  danh sách/tìm kiếm cơ bản & nâng cao `AND`, phân quyền OWNER/MANAGER/STAFF
+  và phiên mật khẩu tạm, tạo/sửa/ngừng/kích hoạt bảo toàn SKU/giá/tồn/ngưỡng,
+  khởi tạo tồn `0` + ngưỡng mặc định `5` nguyên tử, validate ảnh thật ngoài JAR
+  và rollback xóa sạch sản phẩm cùng ảnh mồ côi khi khởi tạo tồn thất bại.
+- JaCoCo package `product`: `589/699` dòng (`84.3%`), `257/436` nhánh (`58.9%`).
+- Giữ nguyên `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI
+  và toàn bộ package `inventory` (dùng adapter nội bộ `ProductStockGateway`
+  chờ Quân triển khai `InventoryService` ở Issue #9).
+- Cập nhật tối thiểu cấu hình test-only `DomainMappingConfiguration` để gỡ
+  `CHECK` constraint tự sinh trên cột `dtype` của bảng `product` trong
+  `toolstore_test` giúp fixture M03 `M03_TOOL_PRODUCT` cùng tồn tại với
+  `ToolProduct` (không thay đổi assertion nào trong `SalespointDomainMappingIT`).
+- Không triển khai trước chức năng cập nhật giá theo lịch (thuộc Issue #8).
+  Code review và tích hợp vào `develop` đang chờ.
+
+### Review PR #25 — Kiểm chứng xử lý góp ý
+
+- Xác thực toàn bộ nội dung ảnh tải lên trong `ProductImageStorage` bằng
+  `ImageIO.read(...)` (kiểm tra `width > 0 && height > 0` cho PNG/JPEG/GIF)
+  và kiểm tra cấu trúc container/chunk `RIFF`/`WEBP` (`VP8 `/`VP8L`/`VP8X`),
+  từ chối tệp chỉ có magic bytes hoặc bị cắt cụt.
+- Sửa `deleteOrphanOnRollback(String)` chỉ xóa tệp ảnh mới tạo khi
+  `TransactionSynchronization.afterCompletion(int)` nhận đúng trạng thái
+  `STATUS_ROLLED_BACK`, giữ nguyên tệp khi trạng thái là `STATUS_UNKNOWN`.
+- Đổi header `GET /products/{id}/image` trong `ProductBrowseController` sang
+  `Cache-Control: no-store` để tránh lưu đệm cục bộ ảnh bảo vệ sau đăng xuất
+  hoặc thu hồi phiên.
+- Bổ sung kiểm tra `SELECT DATABASE(), CURRENT_USER()` trong cấu hình
+  test-only `DomainMappingConfiguration` trước khi gỡ `CHECK` constraint cột
+  `dtype` trên `toolstore_test`.
+- Bổ sung kiểm thử đơn vị và tích hợp cho tệp ảnh cắt cụt (HTTP `400`),
+  `STATUS_UNKNOWN` vs `STATUS_ROLLED_BACK`, và header `Cache-Control: no-store`.
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` với Java Temurin 25.0.2,
+  Maven 3.9.16 và MySQL Community 8.0.45 cô lập (`toolstore_test`,
+  `READ_COMMITTED`): **BUILD SUCCESS, 66/66 PASS** trong `02:34 min`
+  (hoàn tất lúc `16:06:33` ngày `01/01/2027`, UTC+7), gồm **27 unit test**
+  và **39 integration test**, 0 failure, 0 error, 0 skipped.
+- JaCoCo package `product`: `596/727` dòng (`82.0%`), `263/458` nhánh (`57.4%`).

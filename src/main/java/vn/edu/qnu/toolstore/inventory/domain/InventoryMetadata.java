@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import org.salespointframework.catalog.Product.ProductIdentifier;
+import vn.edu.qnu.toolstore.inventory.StockStatus;
 
 @Entity
 @Table(name = "inventory_metadata")
