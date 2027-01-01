@@ -31,7 +31,7 @@ import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 /**
  * Cung cấp các thao tác tham gia Transaction và truy vấn tồn kho nội bộ cho PRD, CART và SALE.
  * Bên gọi chịu trách nhiệm kiểm tra quyền và khóa tài khoản/sản phẩm trước đó.
- * Truy vấn tồn kho và thay đổi ngưỡng cảnh báo dành cho người dùng cần tích hợp ACC/PRD.
+ * Truy vấn tồn kho cho người dùng được điều phối bởi InventoryQueryService.
  */
 @Service
 @Proxyable(ProxyType.TARGET_CLASS)

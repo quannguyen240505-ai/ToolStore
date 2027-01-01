@@ -55,6 +55,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/products", "/products/*/edit",
                                 "/products/*/activate", "/products/*/deactivate").hasAnyRole("OWNER", "MANAGER")
                         .requestMatchers(HttpMethod.GET, "/products", "/products/*", "/products/*/image").authenticated()
+                        .requestMatchers(HttpMethod.GET, "/inventory").hasAnyRole("OWNER", "MANAGER", "STAFF")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {

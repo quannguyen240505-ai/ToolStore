@@ -318,3 +318,59 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   (hoàn tất lúc `17:10:55` ngày `01/01/2027`, UTC+7), gồm **28 unit test**
   và **39 integration test**, 0 failure, 0 error, 0 skipped.
 - JaCoCo package `product`: `593/713` dòng (`83.2%`), `261/426` nhánh (`61.3%`).
+
+
+## Issue #9 — Inventory Foundation và Shared UI (01/01/2027)
+
+### Phạm vi triển khai
+
+- Batch06: truy vấn tồn kho, tìm kiếm, phân trang và danh sách cảnh báo.
+- Phân quyền OWNER/MANAGER/STAFF đối với dữ liệu tồn kho.
+- Tích hợp PRD thông qua InventoryProductLookup, tránh phụ thuộc vòng giữa các module.
+- Kiểm chứng kiến trúc bằng ToolStoreArchitectureTest.
+- Batch07: cải tiến Login, Home và Error 403 theo Design System v0.4.
+- Tái sử dụng Shared UI Component hiện có.
+- Chuẩn hóa Comment/Javadoc tiếng Việt.
+- Giữ nguyên Business Rules và các chữ ký Method Contract tích hợp hiện có.
+
+### Kiểm chứng local — PASS
+
+- Java: 25.0.4.1.
+- Maven: 3.9.16.
+- Spring Boot: 4.1.1.
+- Salespoint: 11.0.0.
+- MySQL: 8.0.45.
+- Database: toolstore_test.
+- Transaction Isolation: READ_COMMITTED.
+- Maven Goals: clean verify.
+- Maven Profile: mysql-it.
+- Unit và Architecture Test: 39/39 PASS.
+- Integration Test: 47/47 PASS.
+- Tổng cộng: **86/86 PASS**.
+- Failure: 0.
+- Error: 0.
+- Skipped: 0.
+- BUILD SUCCESS.
+- JaCoCo Report và JAR Packaging: PASS.
+
+### Browser QA
+
+- Kiểm tra Login, Home và Error 403.
+- Kiểm tra Inventory List, tìm kiếm, cảnh báo và chi tiết tồn kho.
+- Kiểm tra giao diện và giới hạn quyền OWNER/MANAGER/STAFF.
+- Phát hiện lỗi hiển thị Stock Badge tại PRD List/Detail.
+  Đã chuyển thành viên phụ trách PRD xử lý trong PR #27.
+
+### Pre-commit và giới hạn nghiệm thu
+
+- Baseline trước Batch06/07: 737b179.
+- Git Diff Check: PASS.
+- Basic Secret Scan: PASS.
+- 25 file source và test đã được kiểm tra danh sách Stage.
+- Chưa kiểm chứng CI cho checkpoint mới.
+- Chưa tích hợp PR #27 — Product Pricing.
+- Chưa nghiệm thu tích hợp CART/SALE.
+- Stock Threshold Management và Stock Receipt chưa hoàn thành.
+- Cần đồng bộ tài liệu thiết kế với InventoryQueryService
+  và InventoryProductLookup trước nghiệm thu cuối.
+- Không tuyên bố hoàn thành toàn bộ Issue #9.

@@ -85,6 +85,9 @@ class AccountSessionIT {
         var page = browser.get("/login");
         assertEquals(200, page.statusCode());
         assertTrue(page.body().contains("ts-auth"));
+        assertTrue(page.body().contains("autocomplete=\"username\""));
+        assertTrue(page.body().contains("autocomplete=\"current-password\""));
+        assertTrue(page.body().contains("id=\"toggle-password\""));
         String anonymousSession = browser.sessionId();
 
         var login = browser.submit("/login", credentials(owner.getUsername().toUpperCase(java.util.Locale.ROOT),

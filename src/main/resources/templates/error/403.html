@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout/head :: head('Không có quyền truy cập', false)}"></head>
+<body>
+<div class="ts-entry-error">
+    <header class="ts-entry-error__header">
+        <div th:replace="~{fragments/layout/brand :: brand}"></div>
+    </header>
+    <main class="ts-entry-error__main">
+        <section class="ts-entry-error__card" aria-labelledby="forbidden-heading">
+            <div class="ts-entry-error__icon"><svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg></div>
+            <p class="ts-entry-error__code">Lỗi 403</p>
+            <h1 id="forbidden-heading">Bạn không có quyền truy cập</h1>
+            <p th:if="${toolstoreSignedIn == true}" class="ts-entry-error__message">
+                Tài khoản hiện tại không có quyền thực hiện thao tác này. Vui lòng liên hệ chủ cửa hàng nếu bạn cần hỗ trợ.
+            </p>
+            <p th:unless="${toolstoreSignedIn == true}" class="ts-entry-error__message">
+                Bạn chưa thể truy cập nội dung này. Hãy đăng nhập bằng tài khoản được cửa hàng cấp.
+            </p>
+            <a th:if="${toolstoreSignedIn == true}" class="ts-button ts-button--primary" th:href="@{/}">
+                <svg th:replace="~{fragments/components/icon :: icon('home')}"></svg>Về trang chủ
+            </a>
+            <a th:unless="${toolstoreSignedIn == true}" class="ts-button ts-button--primary" th:href="@{/login}">
+                Đến trang đăng nhập <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+            </a>
+        </section>
+    </main>
+</div>
+</body>
+</html>

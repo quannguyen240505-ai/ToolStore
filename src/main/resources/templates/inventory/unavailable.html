@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/auth :: layout('Tồn kho', ~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <h2>Không thể truy xuất dữ liệu tồn kho</h2>
+    <div th:replace="~{fragments/components/alert :: alert('Không tải được dữ liệu. Vui lòng thử lại.', 'danger')}"></div>
+    <a class="ts-button ts-button--secondary" th:href="@{/inventory}">Thử lại</a>
+</section>
+</body>
+</html>

@@ -51,8 +51,8 @@ class AuthController {
         model.addAttribute("userName", account.fullName());
         model.addAttribute("role", account.role().getName());
         model.addAttribute("links", account.role().equals(AccountRoles.OWNER)
-                ? Map.of("products", "/products", "account", AccountAdminController.PATH)
-                : Map.of("products", "/products"));
+                ? Map.of("products", "/products", "inventory", "/inventory", "account", AccountAdminController.PATH)
+                : Map.of("products", "/products", "inventory", "/inventory"));
         return "account/home";
     }
 
@@ -64,8 +64,8 @@ class AuthController {
         model.addAttribute("role", account.mustChangePassword() ? "" : account.role().getName());
         model.addAttribute("links", account.mustChangePassword() ? Map.of()
                 : (account.role().equals(AccountRoles.OWNER)
-                        ? Map.of("products", "/products", "account", AccountAdminController.PATH)
-                        : Map.of("products", "/products")));
+                        ? Map.of("products", "/products", "inventory", "/inventory", "account", AccountAdminController.PATH)
+                        : Map.of("products", "/products", "inventory", "/inventory")));
         return "account/password";
     }
 

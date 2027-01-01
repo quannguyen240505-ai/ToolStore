@@ -1,7 +1,6 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org"
-      th:fragment="page(role, userName, links, accountActions)"
-      th:replace="~{layouts/main :: layout('Kho hàng / Tồn kho',${role},'inventory',${userName},${links},false,${accountActions},~{::content})}">
+      th:replace="~{layouts/main :: layout('Kho hàng / Tồn kho',${role},'inventory',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
 <body>
 <section th:fragment="content" class="ts-inventory"
          th:with="canManage=${role == 'OWNER' or role == 'MANAGER'},isAlert=${canManage and view == 'alert'}">
@@ -54,6 +53,8 @@
                 <span th:unless="${canManage}" class="ts-caption">Sản phẩm đang kinh doanh</span>
             </div>
             <div th:replace="~{inventory/fragments/stock-table :: table(${rows},${canManage},${isAlert},${keyword})}"></div>
+            <div th:if="${totalPages > 1}"
+                 th:insert="~{fragments/components/pagination :: pagination(${currentPage},${totalPages},${previousUrl},${nextUrl})}"></div>
         </section>
     </th:block>
 </section>

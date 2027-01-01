@@ -110,13 +110,33 @@ class AccountAdministrationIT {
             assertTrue(page.body().contains("Cần đổi mật khẩu tạm"));
             assertFalse(page.body().contains(OWNER_USERNAME));
             assertFalse(page.body().contains(FIXTURE_PASSWORD));
-            assertTrue(owner.get("/").body().contains("href=\"/account\""));
-            assertEquals(403, guest.get("/account").statusCode());
+            var ownerHome = owner.get("/");
+            assertEquals(200, ownerHome.statusCode());
+            assertTrue(ownerHome.body().contains("Truy cập nhanh"));
+            assertTrue(ownerHome.body().contains("href=\"/account\""));
+            assertTrue(ownerHome.body().contains("href=\"/products\""));
+            assertTrue(ownerHome.body().contains("href=\"/inventory\""));
+            var guestForbidden = guest.getHtml("/account");
+            assertEquals(403, guestForbidden.statusCode());
+            assertTrue(guestForbidden.body().contains("Bạn không có quyền truy cập"));
+            assertTrue(guestForbidden.body().contains("Đến trang đăng nhập"));
             assertEquals(403, owner.postWithoutCsrf("/account", createFields("no-csrf", "no-csrf@example.test", "0954060002")).statusCode());
             assertRedirect("/", manager.login(active.getUsername(), FIXTURE_PASSWORD));
-            assertEquals(403, manager.get("/account").statusCode());
+            var managerHome = manager.get("/");
+            assertEquals(200, managerHome.statusCode());
+            assertTrue(managerHome.body().contains("Truy cập nhanh"));
+            assertFalse(managerHome.body().contains("href=\"/account\""));
+            var managerForbidden = manager.getHtml("/account");
+            assertEquals(403, managerForbidden.statusCode());
+            assertTrue(managerForbidden.body().contains("Bạn không có quyền truy cập"));
+            assertTrue(managerForbidden.body().contains("Về trang chủ"));
             assertEquals(403, manager.post("/account/" + locked.getId() + "/unlock", Map.of(), manager.get("/account/password")).statusCode());
             assertRedirect("/", staff.login(activeStaff.getUsername(), FIXTURE_PASSWORD));
+            var staffHome = staff.get("/");
+            assertEquals(200, staffHome.statusCode());
+            assertTrue(staffHome.body().contains("Truy cập nhanh"));
+            assertTrue(staffHome.body().contains("href=\"/inventory\""));
+            assertFalse(staffHome.body().contains("href=\"/account\""));
             assertEquals(403, staff.get("/account").statusCode());
             assertEquals(403, staff.post("/account/" + locked.getId() + "/reset", Map.of(), staff.get("/account/password")).statusCode());
             assertRedirect("/login?logout", staff.post("/logout", Map.of(), staff.get("/account/password")));
@@ -435,6 +455,10 @@ class AccountAdministrationIT {
 
         HttpResponse<String> get(String path) throws Exception {
             return send(HttpRequest.newBuilder(uri(path)).GET().build());
+        }
+
+        HttpResponse<String> getHtml(String path) throws Exception {
+            return send(HttpRequest.newBuilder(uri(path)).header("Accept", "text/html").GET().build());
         }
 
         HttpResponse<String> getWithSession(String path, String session) throws Exception {

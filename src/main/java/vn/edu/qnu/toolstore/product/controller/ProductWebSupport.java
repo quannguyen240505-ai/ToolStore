@@ -24,6 +24,7 @@ final class ProductWebSupport {
     static Map<String, String> linksFor(AccountContext account) {
         var links = new LinkedHashMap<String, String>();
         links.put("products", PATH);
+        links.put("inventory", "/inventory");
         if (AccountRoles.OWNER.equals(account.role())) {
             links.put("account", "/account");
         }

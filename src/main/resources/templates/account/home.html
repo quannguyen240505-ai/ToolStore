@@ -1,9 +1,58 @@
 <!doctype html>
 <html lang="vi" xmlns:th="http://www.thymeleaf.org"
-      th:replace="~{layouts/main :: layout('ToolStore', ${role}, '', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+      th:replace="~{layouts/main :: layout('Trang chủ', ${role}, 'home', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
 <body>
-<section th:fragment="content">
+<section th:fragment="content" class="ts-home">
     <div th:if="${param.passwordChanged}" th:insert="~{fragments/components/alert :: alert('Đã đổi mật khẩu thành công.', 'success')}"></div>
+    <div class="ts-home__intro">
+        <h1 th:text="${'Xin chào, ' + userName + '!'}">Xin chào!</h1>
+        <p>Chọn công việc bạn muốn thực hiện.</p>
+    </div>
+    <div class="ts-home__grid">
+        <section class="ts-home__panel" aria-labelledby="home-actions-title">
+            <header class="ts-home__panel-head"><h2 id="home-actions-title">Truy cập nhanh</h2></header>
+            <div class="ts-home__actions">
+                <a th:if="${links != null and links.get('products') != null}" class="ts-home__action"
+                   th:href="@{${links.get('products')}}">
+                    <span class="ts-home__icon"><svg th:replace="~{fragments/components/icon :: icon('box')}"></svg></span>
+                    <div><h3>Sản phẩm</h3>
+                        <p th:text="${role == 'STAFF' ? 'Tra cứu danh mục và thông tin sản phẩm.' : 'Quản lý danh mục và xem thông tin sản phẩm.'}"></p></div>
+                    <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+                </a>
+                <a th:if="${links != null and links.get('inventory') != null}" class="ts-home__action"
+                   th:href="@{${links.get('inventory')}}">
+                    <span class="ts-home__icon"><svg th:replace="~{fragments/components/icon :: icon('warehouse')}"></svg></span>
+                    <div><h3>Tồn kho</h3><p>Tra cứu số lượng tồn và tình trạng hàng hóa.</p></div>
+                    <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+                </a>
+                <a th:if="${role == 'OWNER' and links != null and links.get('account') != null}" class="ts-home__action"
+                   th:href="@{${links.get('account')}}">
+                    <span class="ts-home__icon"><svg th:replace="~{fragments/components/icon :: icon('users')}"></svg></span>
+                    <div><h3>Tài khoản</h3><p>Quản lý tài khoản nội bộ và phân quyền.</p></div>
+                    <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+                </a>
+            </div>
+        </section>
+        <aside class="ts-home__panel ts-home__profile" aria-labelledby="home-profile-title">
+            <h2 id="home-profile-title">Tài khoản của bạn</h2>
+            <div class="ts-home__profile-info">
+                <span class="ts-header__avatar" aria-hidden="true">
+                    <span th:if="${userName != null and !userName.isBlank()}"
+                          th:text="${#strings.toUpperCase(#strings.substring(userName,0,1))}"></span>
+                    <span th:if="${userName == null or userName.isBlank()}"><svg th:replace="~{fragments/components/icon :: icon('users')}"></svg></span>
+                </span>
+                <div>
+                    <strong th:text="${userName}"></strong>
+                    <small th:text="${role == 'OWNER' ? 'Chủ cửa hàng' : (role == 'MANAGER' ? 'Quản lý' : 'Nhân viên bán hàng')}"></small>
+                </div>
+            </div>
+            <div class="ts-home__profile-bottom">
+                <a class="ts-button" th:href="@{/account/password}">
+                    <svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg>Đổi mật khẩu
+                </a>
+            </div>
+        </aside>
+    </div>
 </section>
 </body>
 </html>
