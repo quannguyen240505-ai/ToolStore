@@ -36,6 +36,10 @@ public class AccountProfile {
     private boolean mustChangePassword;
     private long securityVersion;
 
+    // MySQL permits multiple NULL values but only one bootstrap OWNER slot.
+    @Column(name = "owner_slot", unique = true, updatable = false)
+    private Integer ownerSlot;
+
     protected AccountProfile() {
     }
 
@@ -48,8 +52,27 @@ public class AccountProfile {
         this.mustChangePassword = true;
     }
 
+    public static AccountProfile forNewAccount(UserAccount account, String fullName, String phone, Instant createdAt) {
+        return new AccountProfile(account, fullName, phone, createdAt);
+    }
+
+    public static AccountProfile forInitialOwner(UserAccount account, String fullName, String phone, Instant createdAt) {
+        var profile = new AccountProfile(account, fullName, phone, createdAt);
+        profile.ownerSlot = 1;
+        profile.completePasswordChange();
+        return profile;
+    }
+
     public String fullName() {
         return fullName;
+    }
+
+    public String phone() {
+        return phone;
+    }
+
+    public Instant createdAt() {
+        return createdAt;
     }
 
     public boolean mustChangePassword() {
@@ -65,8 +88,22 @@ public class AccountProfile {
     }
 
     public long completeTemporaryPasswordChange() {
-        securityVersion = Math.incrementExact(securityVersion);
+        var version = revokeSessions();
         completePasswordChange();
+        return version;
+    }
+
+    public void updateContact(String fullName, String phone) {
+        this.fullName = Objects.requireNonNull(fullName);
+        this.phone = Objects.requireNonNull(phone);
+    }
+
+    public void requirePasswordChange() {
+        mustChangePassword = true;
+    }
+
+    public long revokeSessions() {
+        securityVersion = Math.incrementExact(securityVersion);
         return securityVersion;
     }
 }
