@@ -3,6 +3,7 @@ package vn.edu.qnu.toolstore.inventory.domain;
 import java.time.LocalDateTime;
 import org.junit.jupiter.api.Test;
 import org.salespointframework.catalog.Product.ProductIdentifier;
+import vn.edu.qnu.toolstore.inventory.StockStatus;
 import static org.junit.jupiter.api.Assertions.*;
 
 class InventoryMetadataTest {

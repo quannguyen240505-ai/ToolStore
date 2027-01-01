@@ -1,0 +1,46 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="dialogs(row,index)"
+          th:with="detailId=${'stock-detail-' + index}, thresholdId=${'stock-threshold-' + index}, formId=${'threshold-form-' + index}">
+    <div th:replace="~{fragments/components/modal :: contentModal(${detailId},'Thông tin tồn kho',~{inventory/fragments/stock-dialogs :: detailBody(${row})},~{inventory/fragments/stock-dialogs :: detailActions(${row},${thresholdId})},'Đóng')}"></div>
+    <th:block th:if="${row.active and row.thresholdUrl != null}">
+        <div th:replace="~{fragments/components/modal :: contentModal(${thresholdId},'Thiết lập ngưỡng cảnh báo',~{inventory/fragments/stock-dialogs :: thresholdBody(${row},${formId})},~{inventory/fragments/stock-dialogs :: thresholdActions(${formId})},'Hủy')}"></div>
+    </th:block>
+</th:block>
+
+<dl xmlns:th="http://www.thymeleaf.org" th:fragment="detailBody(row)" class="ts-inventory__meta">
+    <div><dt>Mã SKU</dt><dd th:text="${row.stock.sku}"></dd></div>
+    <div><dt>Sản phẩm</dt><dd th:text="${row.stock.name}"></dd></div>
+    <div><dt>Số lượng tồn</dt><dd th:text="${row.stock.quantity}"></dd></div>
+    <div><dt>Ngưỡng cảnh báo</dt><dd th:text="${row.stock.threshold != null ? row.stock.threshold : '—'}"></dd></div>
+    <div><dt>Trạng thái tồn</dt><dd><span th:replace="~{inventory/fragments/stock-table :: status(${row.stock},${row.active})}"></span></dd></div>
+    <div><dt>Cập nhật</dt><dd th:text="${row.stock.updatedAt != null ? #temporals.format(row.stock.updatedAt,'dd/MM/yyyy') : '—'}"></dd></div>
+    <div><dt>Kinh doanh</dt><dd th:text="${row.active ? 'Đang kinh doanh' : 'Ngừng kinh doanh'}"></dd></div>
+</dl>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="detailActions(row,thresholdId)">
+    <button th:if="${row.active and row.thresholdUrl != null}" type="button" class="ts-button ts-button--primary"
+            data-bs-toggle="modal" th:attr="data-bs-target=${'#' + thresholdId}">Thiết lập ngưỡng</button>
+</th:block>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="thresholdBody(row,formId)">
+    <dl class="ts-inventory__meta">
+        <div><dt>Sản phẩm</dt><dd th:text="${row.stock.name}"></dd></div>
+        <div><dt>Số lượng tồn</dt><dd th:text="${row.stock.quantity}"></dd></div>
+        <div><dt>Ngưỡng hiện tại</dt><dd th:text="${row.stock.threshold}"></dd></div>
+    </dl>
+    <hr>
+    <!-- URL POST được server kiểm quyền; Spring MVC tự cung cấp trường CSRF ẩn qua th:action. -->
+    <form method="post" th:action="@{${row.thresholdUrl}}" th:id="${formId}">
+        <div class="ts-field">
+            <label class="ts-field__label" th:for="${formId + '-value'}">Ngưỡng cảnh báo mới</label>
+            <input class="ts-input" type="number" name="value" inputmode="numeric"
+                   min="0" max="2147483647" step="1" required
+                   th:id="${formId + '-value'}" th:value="${row.stock.threshold}"
+                   th:attr="aria-describedby=${formId + '-hint'}">
+            <p class="ts-caption mb-0" th:id="${formId + '-hint'}">Nhập số nguyên không âm. Tồn bằng 0 luôn là hết hàng.</p>
+        </div>
+    </form>
+</th:block>
+
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="thresholdActions(formId)">
+    <button type="submit" class="ts-button ts-button--primary" th:attr="form=${formId}">Lưu ngưỡng</button>
+</th:block>

@@ -6,7 +6,8 @@ import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
+import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
 import vn.edu.qnu.toolstore.product.ProductStatus;
 import vn.edu.qnu.toolstore.product.domain.ToolProduct;
 import vn.edu.qnu.toolstore.product.dto.EditProductCommand;
@@ -17,12 +18,12 @@ import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
 public class ProductAdminService {
 
     private final ToolProductCatalog catalog;
-    private final ProductStockGateway stock;
+    private final InventoryStockAccess stock;
     private final ProductImageStorage images;
     private final AccountAccessService access;
     private final ProductInputValidator validator;
 
-    ProductAdminService(ToolProductCatalog catalog, ProductStockGateway stock, ProductImageStorage images,
+    ProductAdminService(ToolProductCatalog catalog, InventoryStockAccess stock, ProductImageStorage images,
             AccountAccessService access, ProductInputValidator validator) {
         this.catalog = catalog;
         this.stock = stock;

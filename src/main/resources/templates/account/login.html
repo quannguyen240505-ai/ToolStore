@@ -1,19 +1,79 @@
 <!doctype html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:replace="~{layouts/auth :: layout('Đăng nhập', ~{::content})}">
+<html lang="vi" xmlns:th="http://www.thymeleaf.org">
+<head th:replace="~{fragments/layout/head :: head('Đăng nhập', false)}"></head>
 <body>
-<section th:fragment="content">
-    <h2>Đăng nhập</h2>
-    <p class="ts-muted">Nhập tên đăng nhập và mật khẩu của bạn.</p>
-    <div th:if="${param.expired}" th:insert="~{fragments/components/alert :: alert('Phiên đã hết hiệu lực. Đăng nhập lại.', 'warning')}"></div>
-    <div th:if="${param.logout}" th:insert="~{fragments/components/alert :: alert('Đã đăng xuất thành công.', 'success')}"></div>
-    <div th:if="${param.error}" th:insert="~{fragments/components/alert :: alert('Thông tin đăng nhập không hợp lệ', 'danger')}"></div>
-    <div th:if="${param.unavailable}" th:insert="~{fragments/components/alert :: alert('Không thể đăng nhập lúc này. Thử lại.', 'danger')}"></div>
-    <form class="d-grid gap-3 mt-3" method="post" th:action="@{/login}">
-        <div th:replace="~{fragments/components/input :: field('username','Tên đăng nhập *','username','text',null,'Nhập username',${usernameError},true,false)}"></div>
-        <div th:replace="~{fragments/components/input :: field('password','Mật khẩu *','password','password',null,'Nhập mật khẩu',${passwordError},true,false)}"></div>
-        <button th:replace="~{fragments/components/button :: button('Đăng nhập','primary','submit',false)}"></button>
-    </form>
-    <p th:if="${param.error}" class="ts-caption mt-2">Nhập lại thông tin đăng nhập để tiếp tục.</p>
-</section>
+<a class="ts-skip" href="#main-content">Chuyển đến nội dung chính</a>
+<div class="ts-auth ts-entry-login">
+    <aside class="ts-entry-login__brand">
+        <div th:replace="~{fragments/layout/brand :: brand}"></div>
+        <div class="ts-entry-login__copy">
+            <div class="ts-entry-login__identity"><svg th:replace="~{fragments/components/icon :: icon('toolbox')}"></svg></div>
+            <h2>Quản lý cửa hàng dụng cụ sửa chữa.</h2>
+            <p>Sản phẩm, tồn kho và hoạt động bán hàng trong cùng một hệ thống.</p>
+        </div>
+        <div class="ts-entry-login__footer">Hệ thống quản lý cửa hàng nội bộ</div>
+    </aside>
+    <main class="ts-entry-login__main" id="main-content">
+        <section class="ts-entry-login__form" aria-labelledby="login-heading">
+            <div class="ts-entry-login__mobile-brand">
+                <div th:replace="~{fragments/layout/brand :: brand}"></div>
+            </div>
+            <h1 id="login-heading">Đăng nhập</h1>
+            <p class="ts-entry-login__subtitle">Sử dụng tài khoản do cửa hàng cấp.</p>
+            <div th:if="${param.expired}" th:insert="~{fragments/components/alert :: alert('Phiên đăng nhập đã hết hiệu lực. Vui lòng đăng nhập lại.', 'warning')}"></div>
+            <div th:if="${param.logout}" th:insert="~{fragments/components/alert :: alert('Bạn đã đăng xuất thành công.', 'success')}"></div>
+            <div th:if="${param.error}" th:insert="~{fragments/components/alert :: alert('Tên đăng nhập hoặc mật khẩu không hợp lệ.', 'danger')}"></div>
+            <div th:if="${param.unavailable}" th:insert="~{fragments/components/alert :: alert('Không thể đăng nhập lúc này. Vui lòng thử lại sau.', 'danger')}"></div>
+            <form method="post" th:action="@{/login}" class="ts-entry-login__fields">
+                <div class="ts-field">
+                    <label class="ts-field__label" for="username">Tên đăng nhập</label>
+                    <input class="ts-input" id="username" name="username" type="text" autocomplete="username"
+                           placeholder="Nhập tên đăng nhập" required
+                           th:attr="aria-invalid=${usernameError != null},aria-describedby=${usernameError != null ? 'username-error' : null}">
+                    <span th:if="${usernameError != null}" class="ts-field__error" id="username-error" th:text="${usernameError}"></span>
+                </div>
+                <div class="ts-field">
+                    <label class="ts-field__label" for="password">Mật khẩu</label>
+                    <div class="ts-entry-login__password">
+                        <input class="ts-input" id="password" name="password" type="password" autocomplete="current-password"
+                               placeholder="Nhập mật khẩu" required
+                               th:attr="aria-invalid=${passwordError != null},aria-describedby=${passwordError != null ? 'password-error' : null}">
+                        <button type="button" id="toggle-password" class="ts-entry-login__toggle"
+                                aria-label="Hiện mật khẩu" aria-pressed="false" aria-controls="password" hidden>
+                            <span data-password-show><svg th:replace="~{fragments/components/icon :: icon('eye')}"></svg></span>
+                            <span data-password-hide hidden><svg th:replace="~{fragments/components/icon :: icon('eye-off')}"></svg></span>
+                        </button>
+                    </div>
+                    <span th:if="${passwordError != null}" class="ts-field__error" id="password-error" th:text="${passwordError}"></span>
+                </div>
+                <button class="ts-button ts-button--primary ts-entry-login__submit" type="submit">
+                    Đăng nhập <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+                </button>
+            </form>
+            <p class="ts-entry-login__support">
+                <svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg>
+                <span>Không nhớ thông tin đăng nhập? Liên hệ chủ cửa hàng để được hỗ trợ.</span>
+            </p>
+        </section>
+    </main>
+</div>
+<th:block th:replace="~{fragments/layout/scripts :: scripts}"></th:block>
+<script>
+    // Chỉ thay đổi cách hiển thị mật khẩu, không lưu hoặc gửi dữ liệu.
+    (() => {
+        const input = document.getElementById('password');
+        const button = document.getElementById('toggle-password');
+        if (!input || !button) return;
+        button.hidden = false;
+        button.addEventListener('click', () => {
+            const visible = input.type === 'password';
+            input.type = visible ? 'text' : 'password';
+            button.setAttribute('aria-label', visible ? 'Ẩn mật khẩu' : 'Hiện mật khẩu');
+            button.setAttribute('aria-pressed', String(visible));
+            button.querySelector('[data-password-show]').hidden = visible;
+            button.querySelector('[data-password-hide]').hidden = !visible;
+        });
+    })();
+</script>
 </body>
 </html>

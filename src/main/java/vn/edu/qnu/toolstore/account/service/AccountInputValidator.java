@@ -6,7 +6,8 @@ import java.util.Locale;
 import java.util.Map;
 import org.salespointframework.useraccount.Role;
 import org.springframework.stereotype.Component;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.dto.CreateAccountCommand;
 import vn.edu.qnu.toolstore.account.dto.UpdateAccountCommand;
 

@@ -18,7 +18,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.product.ProductNotFoundException;
 import vn.edu.qnu.toolstore.product.service.PriceService;
 import vn.edu.qnu.toolstore.product.service.ProductBrowseService;

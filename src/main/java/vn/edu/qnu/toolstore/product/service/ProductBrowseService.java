@@ -10,7 +10,8 @@ import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
+import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
 import vn.edu.qnu.toolstore.product.ProductCatalogService;
 import vn.edu.qnu.toolstore.product.ProductNotFoundException;
 import vn.edu.qnu.toolstore.product.ProductStatus;
@@ -24,12 +25,12 @@ public class ProductBrowseService {
 
     private final ToolProductCatalog catalog;
     private final ProductCatalogService products;
-    private final ProductStockGateway stock;
+    private final InventoryStockAccess stock;
     private final ProductImageStorage images;
     private final AccountAccessService access;
     private final Clock clock;
 
-    ProductBrowseService(ToolProductCatalog catalog, ProductCatalogService products, ProductStockGateway stock,
+    ProductBrowseService(ToolProductCatalog catalog, ProductCatalogService products, InventoryStockAccess stock,
             ProductImageStorage images, AccountAccessService access, Clock clock) {
         this.catalog = catalog;
         this.products = products;
@@ -85,7 +86,7 @@ public class ProductBrowseService {
 
     private ProductView toView(ToolProduct product, Instant asOf, boolean includeThreshold) {
         var snapshot = products.getSaleProduct(product.getId(), asOf);
-        var stockView = stock.findStock(product.getId(), includeThreshold);
+        var stockView = stock.readStock(product.getId(), product.getSku(), product.getName(), includeThreshold);
         return new ProductView(snapshot, product.getToolType(), product.getUnit(), product.getUsage(),
                 product.getImagePath(), product.getBrand(), product.getDescription(), product.getDimension(),
                 product.getSpecifications(), stockView);

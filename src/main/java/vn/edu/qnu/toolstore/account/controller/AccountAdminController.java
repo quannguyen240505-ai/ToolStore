@@ -19,7 +19,7 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
 import org.springframework.web.server.ResponseStatusException;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.dto.AccountView;
 import vn.edu.qnu.toolstore.account.dto.CreateAccountCommand;
 import vn.edu.qnu.toolstore.account.dto.TemporaryCredential;
@@ -144,7 +144,7 @@ class AccountAdminController {
         var rows = accounts.listManagedAccounts();
         model.addAttribute("rows", rows);
         model.addAttribute("userName", owner.fullName());
-        model.addAttribute("links", Map.of("products", "/products", "account", PATH));
+        model.addAttribute("links", Map.of("products", "/products", "inventory", "/inventory", "account", PATH));
         return rows;
     }
 

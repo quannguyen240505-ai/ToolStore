@@ -5,11 +5,13 @@ import java.util.Comparator;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Objects;
+import java.util.Optional;
 import org.salespointframework.catalog.Product;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
+import vn.edu.qnu.toolstore.inventory.InventoryProductLookup;
 import vn.edu.qnu.toolstore.product.ProductCatalogService;
 import vn.edu.qnu.toolstore.product.ProductNotFoundException;
 import vn.edu.qnu.toolstore.product.ProductSnapshot;
@@ -17,7 +19,7 @@ import vn.edu.qnu.toolstore.product.domain.ToolProduct;
 import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
 
 @Service
-class ProductCatalogServiceImpl implements ProductCatalogService {
+class ProductCatalogServiceImpl implements ProductCatalogService, InventoryProductLookup {
 
     static final Comparator<ProductIdentifier> PRODUCT_LOCK_ORDER =
             Comparator.comparing(ProductIdentifier::toString);
@@ -70,6 +72,29 @@ class ProductCatalogServiceImpl implements ProductCatalogService {
         for (var id : ids.stream().sorted(PRODUCT_LOCK_ORDER).toList()) {
             catalog.lockById(id).orElseThrow(() -> new ProductNotFoundException(id));
         }
+    }
+
+    /** Cung cấp dữ liệu Catalog tối thiểu cho INV, không đọc dữ liệu tồn kho. */
+    @Override
+    @Transactional(readOnly = true)
+    public List<ProductInfo> listProducts() {
+        return catalog.findAll().stream().map(ProductCatalogServiceImpl::toInventoryProduct).toList();
+    }
+
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<ProductInfo> findProduct(ProductIdentifier pid) {
+        return catalog.findById(Objects.requireNonNull(pid)).map(ProductCatalogServiceImpl::toInventoryProduct);
+    }
+
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProductInfo> lockProduct(ProductIdentifier pid) {
+        return catalog.lockById(Objects.requireNonNull(pid)).map(ProductCatalogServiceImpl::toInventoryProduct);
+    }
+
+    private static ProductInfo toInventoryProduct(ToolProduct product) {
+        return new ProductInfo(product.getId(), product.getSku(), product.getName(), product.isActive());
     }
 
     private ToolProduct requireProduct(ProductIdentifier pid) {

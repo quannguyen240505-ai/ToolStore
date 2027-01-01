@@ -43,10 +43,10 @@ import org.springframework.web.servlet.config.annotation.InterceptorRegistry;
 import org.springframework.web.servlet.config.annotation.WebMvcConfigurer;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.SessionEndedEvent;
 import vn.edu.qnu.toolstore.account.SessionLifecycleService;
 import vn.edu.qnu.toolstore.account.domain.AccountProfileFixtures;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
 import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 
@@ -85,6 +85,9 @@ class AccountSessionIT {
         var page = browser.get("/login");
         assertEquals(200, page.statusCode());
         assertTrue(page.body().contains("ts-auth"));
+        assertTrue(page.body().contains("autocomplete=\"username\""));
+        assertTrue(page.body().contains("autocomplete=\"current-password\""));
+        assertTrue(page.body().contains("id=\"toggle-password\""));
         String anonymousSession = browser.sessionId();
 
         var login = browser.submit("/login", credentials(owner.getUsername().toUpperCase(java.util.Locale.ROOT),

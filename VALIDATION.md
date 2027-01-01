@@ -319,6 +319,62 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   và **39 integration test**, 0 failure, 0 error, 0 skipped.
 - JaCoCo package `product`: `593/713` dòng (`83.2%`), `261/426` nhánh (`61.3%`).
 
+
+## Issue #9 — Inventory Foundation và Shared UI (01/01/2027)
+
+### Phạm vi triển khai
+
+- Batch06: truy vấn tồn kho, tìm kiếm, phân trang và danh sách cảnh báo.
+- Phân quyền OWNER/MANAGER/STAFF đối với dữ liệu tồn kho.
+- Tích hợp PRD thông qua InventoryProductLookup, tránh phụ thuộc vòng giữa các module.
+- Kiểm chứng kiến trúc bằng ToolStoreArchitectureTest.
+- Batch07: cải tiến Login, Home và Error 403 theo Design System v0.4.
+- Tái sử dụng Shared UI Component hiện có.
+- Chuẩn hóa Comment/Javadoc tiếng Việt.
+- Giữ nguyên Business Rules và các chữ ký Method Contract tích hợp hiện có.
+
+### Kiểm chứng local — PASS
+
+- Java: 25.0.4.1.
+- Maven: 3.9.16.
+- Spring Boot: 4.1.1.
+- Salespoint: 11.0.0.
+- MySQL: 8.0.45.
+- Database: toolstore_test.
+- Transaction Isolation: READ_COMMITTED.
+- Maven Goals: clean verify.
+- Maven Profile: mysql-it.
+- Unit và Architecture Test: 39/39 PASS.
+- Integration Test: 47/47 PASS.
+- Tổng cộng: **86/86 PASS**.
+- Failure: 0.
+- Error: 0.
+- Skipped: 0.
+- BUILD SUCCESS.
+- JaCoCo Report và JAR Packaging: PASS.
+
+### Browser QA
+
+- Kiểm tra Login, Home và Error 403.
+- Kiểm tra Inventory List, tìm kiếm, cảnh báo và chi tiết tồn kho.
+- Kiểm tra giao diện và giới hạn quyền OWNER/MANAGER/STAFF.
+- Phát hiện lỗi hiển thị Stock Badge tại PRD List/Detail.
+  Đã chuyển thành viên phụ trách PRD xử lý trong PR #27.
+
+### Pre-commit và giới hạn nghiệm thu
+
+- Baseline trước Batch06/07: 737b179.
+- Git Diff Check: PASS.
+- Basic Secret Scan: PASS.
+- 25 file source và test đã được kiểm tra danh sách Stage.
+- Chưa kiểm chứng CI cho checkpoint mới.
+- Chưa tích hợp PR #27 — Product Pricing.
+- Chưa nghiệm thu tích hợp CART/SALE.
+- Stock Threshold Management và Stock Receipt chưa hoàn thành.
+- Cần đồng bộ tài liệu thiết kế với InventoryQueryService
+  và InventoryProductLookup trước nghiệm thu cuối.
+- Không tuyên bố hoàn thành toàn bộ Issue #9.
+
 ## Issue #8 — Quản lý giá sản phẩm PRD (01/01/2027)
 
 - Nhánh `feat/prd-product-pricing`, baseline `develop`
@@ -374,3 +430,84 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   `01:29 min` (hoàn tất lúc `21:53:14` ngày `01/01/2027`, UTC+7), gồm **33 unit test**
   và **43 integration test**, 0 failure, 0 error, 0 skipped.
 - JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).
+
+## Tich hop PR #27 vao INV - 01/01/2027
+
+### Checkpoint
+
+- INV baseline: `206aea2`.
+- PRD Pricing: `fb67489`.
+- Develop merge checkpoint: `9cf3cdb`.
+- Đã giải quyết conflict VALIDATION.md, giữ evidence hai nhánh.
+- Đồng bộ AccountRoles về package account.
+- Bảo toàn InventoryProductLookup và PriceService.
+
+### Kiểm thử tự động
+
+- Maven: clean verify, profile mysql-it.
+- Java 25.0.4.1, Maven 3.9.16.
+- Spring Boot 4.1.1, MySQL 8.0.45.
+- Unit và Architecture Test: 44/44 PASS.
+- Integration Test: 51/51 PASS.
+- Tổng cộng: 95/95 PASS.
+- Failures: 0, Errors: 0, Skipped: 0.
+- Architecture Test, JAR Packaging, JaCoCo: PASS.
+- BUILD SUCCESS.
+
+### Browser QA
+
+- OWNER: Home, Sidebar, Product List, Product Detail và Inventory hiển thị đúng.
+- OWNER: ghi nhận giá chờ 160.000 đ, giữ giá hiện hành 150.000 đ.
+- Giá chờ có hiệu lực từ 00:00 ngày 02/01/2027.
+- MANAGER: thấy giá hiện hành, giá chờ, nút cập nhật giá, ngưỡng và cảnh báo tồn kho.
+- STAFF: chỉ thấy giá hiện hành, số lượng và trạng thái tồn kho.
+- STAFF: không hiển thị giá chờ, nút cập nhật giá, ngưỡng, thời gian cập nhật và cảnh báo.
+- Giao diện Error 403 hiển thị đúng Shared UI.
+- Stock Badge OUT_OF_STOCK hiển thị đúng trên List và Detail.
+- NORMAL và LOW đã được kiểm thử tự động.
+- PRD và INV hiển thị nhất quán dữ liệu SP-001.
+
+### Trạng thái bàn giao
+
+- CI của INV baseline 206aea2: SUCCESS, run 53154885153.
+- PR #27 đã merge vào develop.
+- Remote CI của checkpoint tích hợp: chưa xác minh.
+- Batch08 Stock Threshold Management: chưa triển khai.
+- Issue #9 chưa đóng.
+- Issue #10 Stock Receipt chưa hoàn thành.
+- Chưa nghiệm thu tích hợp CART/SALE.
+
+## Batch08 - Stock Threshold Management
+
+- Ngày nghiệm thu: 01/01/2027.
+- Baseline: 8c96d45.
+- Phạm vi: UC-INV-04, INV-13, INV-14, INV-15.
+- Method Contracts INV/ORD v0.3.
+- Thứ tự khóa: Account, Product, Stock, Metadata.
+
+### Kiểm thử tự động
+
+- Java 25, Maven 3.9.16, MySQL 8.0.45.
+- Full Regression trên STS: 99/99 PASS.
+- Unit và Architecture Test: 44/44 PASS.
+- Integration Test: 55/55 PASS.
+- InventoryQueryIT: 6/6 PASS.
+- Failures: 0; Errors: 0; Skipped: 0.
+- BUILD SUCCESS: 54.881 giây.
+
+### Browser QA
+
+- OWNER cập nhật ngưỡng SP-001 từ 5 thành 10: PASS.
+- Số lượng tồn giữ nguyên bằng 0: PASS.
+- Trình duyệt từ chối ngưỡng âm -1: PASS.
+- MANAGER cập nhật ngưỡng từ 10 về 5: PASS.
+- STAFF không thấy chức năng thiết lập ngưỡng: PASS.
+- Trạng thái OUT_OF_STOCK được giữ nguyên.
+- Danh sách cảnh báo hiển thị đúng sản phẩm.
+
+### Trạng thái bàn giao
+
+- Batch08 đã qua kiểm thử cục bộ.
+- Remote CI của Batch08 chưa được xác minh tại thời điểm ghi.
+- Stock Receipt và Order Management chưa nghiệm thu.
+- Chưa merge nhánh INV vào develop.

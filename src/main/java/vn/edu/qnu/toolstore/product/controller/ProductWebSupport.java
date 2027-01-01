@@ -4,7 +4,7 @@ import java.util.LinkedHashMap;
 import java.util.Map;
 import org.springframework.ui.Model;
 import vn.edu.qnu.toolstore.account.AccountContext;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.product.service.ProductValidationException;
 
 final class ProductWebSupport {
@@ -24,6 +24,7 @@ final class ProductWebSupport {
     static Map<String, String> linksFor(AccountContext account) {
         var links = new LinkedHashMap<String, String>();
         links.put("products", PATH);
+        links.put("inventory", "/inventory");
         if (AccountRoles.OWNER.equals(account.role())) {
             links.put("account", "/account");
         }
