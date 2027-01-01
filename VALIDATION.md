@@ -511,3 +511,32 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Remote CI của Batch08 chưa được xác minh tại thời điểm ghi.
 - Stock Receipt và Order Management chưa nghiệm thu.
 - Chưa merge nhánh INV vào develop.
+
+## Issue #18 — Kiểm thử hồi quy ACC/PRD (01/01/2027)
+
+- Nhánh `test/acc-prd-regression`, baseline `develop`
+  `9ff4e2e929041d8278e411a85f1a8f9f00c164e5` (sau khi PR #23–#28 đã merge,
+  gồm đầy đủ ACC, PRD và INV Foundation đã đồng bộ `account.AccountRoles`,
+  `InventoryStockAccess`, `InventoryProductLookup`).
+  Xem [báo cáo truy vết hồi quy](docs/ACC_PRD_REGRESSION.md).
+- Bổ sung bộ kiểm thử hồi quy liên phân hệ và ngoại lệ
+  `src/test/java/vn/edu/qnu/toolstore/integration/AccPrdRegressionIT.java`
+  (3 ca tổng hợp trên MySQL 8.0.45 thật), không chỉnh sửa mã production,
+  Method Contracts, Business Rules, `pom.xml`, CI hay `TestDatabaseGuard`.
+- `mvnw.cmd -Pmysql-it clean verify` trên Java Temurin 25.0.2, Maven 3.9.16
+  và MySQL Community 8.0.45 cô lập (`toolstore_test`, `READ_COMMITTED`):
+  **BUILD SUCCESS, 102/102 PASS** trong `01:15 min` (hoàn tất lúc `23:13:49`
+  ngày `01/01/2027`, UTC+7): gồm **44 unit & architecture test** và
+  **58 integration test**, 0 failure, 0 error, 0 skipped. Toàn bộ 99 ca trên
+  `develop` `9ff4e2e` giữ nguyên và đều PASS.
+- `ToolStoreArchitectureTest`: PASS (xác nhận không phụ thuộc vòng và đúng
+  ranh giới Spring Modulith).
+- JaCoCo coverage (`89` lớp):
+  - `account`: `696/738` dòng (`94.3%`), `235/304` nhánh (`77.3%`).
+  - `product`: `742/863` dòng (`86.0%`), `294/458` nhánh (`64.2%`).
+  - `inventory`: `380/415` dòng (`91.6%`), `140/170` nhánh (`82.4%`).
+  - Toàn hệ thống hiện có: `1.825/2.023` dòng (`90.2%`), `669/932` nhánh (`71.8%`).
+- Giới hạn nghiệm thu: phạm vi kiểm chứng là ACC, PRD và tích hợp ACC–PRD–INV
+  Foundation tại `9ff4e2e`. Các ca của INV Stock Receipt (#10), CART/SALE
+  (#11–#15, #20), ORD (#16–#17, #19) và System Integration Test (#21) chưa
+  chạy và giữ trạng thái chờ cho tới khi tích hợp hoàn chỉnh trên `develop`.
