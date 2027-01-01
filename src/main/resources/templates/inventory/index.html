@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Kho hàng / Tồn kho',${role},'inventory',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="ts-inventory"
+         th:with="canManage=${role == 'OWNER' or role == 'MANAGER'},isAlert=${canManage and view == 'alert'}">
+    <div class="ts-inventory__heading">
+        <div>
+            <h1>Quản lý tồn kho</h1>
+            <p class="ts-muted mb-0">Theo dõi số lượng hàng và trạng thái tồn kho.</p>
+        </div>
+        <th:block th:if="${canManage}">
+            <a th:if="${receiveUrl != null}" th:href="@{${receiveUrl}}" class="ts-button ts-button--primary">+ Nhập hàng</a>
+            <button th:unless="${receiveUrl != null}" type="button" disabled class="ts-button ts-button--primary">+ Nhập hàng</button>
+        </th:block>
+    </div>
+
+    <th:block th:if="${successMessage != null and !successMessage.isBlank()}">
+        <div th:replace="~{fragments/components/alert :: alert(${successMessage},'success')}"></div>
+    </th:block>
+    <th:block th:if="${actionError != null and !actionError.isBlank()}">
+        <div th:replace="~{fragments/components/alert :: alert(${actionError},'danger')}"></div>
+        <button th:if="${retryThresholdId != null}" type="button" class="ts-button ts-button--outline mb-3"
+                data-bs-toggle="modal" th:attr="data-bs-target=${'#' + retryThresholdId}">Nhập lại ngưỡng</button>
+    </th:block>
+
+    <!-- Lỗi truy vấn không đồng nghĩa với kết quả rỗng hoặc số lượng bằng 0. -->
+    <th:block th:if="${loadError != null and !loadError.isBlank()}">
+        <div th:replace="~{fragments/components/alert :: alert(${loadError},'danger')}"></div>
+        <a class="ts-button ts-button--outline" th:href="@{${inventoryUrl}(view=${isAlert ? 'alert' : 'all'},keyword=${keyword})}">Thử lại</a>
+    </th:block>
+    <th:block th:unless="${loadError != null and !loadError.isBlank()}">
+        <nav th:if="${canManage}" class="ts-inventory__switch" aria-label="Chế độ xem tồn kho">
+            <a class="ts-stock-view" th:href="@{${inventoryUrl}(view='all')}"
+               th:attr="aria-current=${!isAlert ? 'page' : null}">
+                <span class="ts-stock-view__icon"><svg th:replace="~{fragments/components/icon :: icon('box')}"></svg></span>
+                <span><small>Tất cả sản phẩm</small><strong th:text="${allCount}"></strong></span>
+                <span th:if="${!isAlert}" class="ts-stock-view__check"><svg th:replace="~{fragments/components/icon :: icon('check')}"></svg></span>
+            </a>
+            <a class="ts-stock-view ts-stock-view--warning" th:href="@{${inventoryUrl}(view='alert')}"
+               th:attr="aria-current=${isAlert ? 'page' : null}">
+                <span class="ts-stock-view__icon"><svg th:replace="~{fragments/components/icon :: icon('warning')}"></svg></span>
+                <span><small>Cảnh báo tồn kho</small><strong th:text="${alertCount}"></strong></span>
+                <span th:if="${isAlert}" class="ts-stock-view__check"><svg th:replace="~{fragments/components/icon :: icon('check')}"></svg></span>
+            </a>
+        </nav>
+        <section class="ts-panel">
+            <div class="ts-inventory__toolbar">
+                <form class="ts-inventory__search" method="get" th:action="@{${inventoryUrl}}">
+                    <input type="hidden" name="view" th:value="${isAlert ? 'alert' : 'all'}">
+                    <div th:replace="~{fragments/components/search :: search('inventory-search','keyword','Tìm sản phẩm','Tìm mã hoặc tên sản phẩm…',${keyword})}"></div>
+                    <button th:replace="~{fragments/components/button :: button('Tìm','outline','submit',false)}"></button>
+                </form>
+                <span th:if="${isAlert}" class="ts-caption">Sản phẩm đang kinh doanh cần bổ sung</span>
+                <span th:unless="${canManage}" class="ts-caption">Sản phẩm đang kinh doanh</span>
+            </div>
+            <div th:replace="~{inventory/fragments/stock-table :: table(${rows},${canManage},${isAlert},${keyword})}"></div>
+            <div th:if="${totalPages > 1}"
+                 th:insert="~{fragments/components/pagination :: pagination(${currentPage},${totalPages},${previousUrl},${nextUrl})}"></div>
+        </section>
+    </th:block>
+</section>
+</body>
+</html>

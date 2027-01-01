@@ -1,4 +1,9 @@
-<div xmlns:th="http://www.thymeleaf.org" th:fragment="modal(id, title, message, actions)"
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="modal(id, title, message, actions)"
+          th:replace="~{fragments/components/modal :: contentModal(${id},${title},~{fragments/components/modal :: textBody(${message})},${actions},'Quay lại')}"></th:block>
+
+<span xmlns:th="http://www.thymeleaf.org" th:fragment="textBody(message)" th:text="${message}"></span>
+
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="contentModal(id, title, body, actions, dismissLabel)"
      class="modal fade ts-modal" th:id="${id}" tabindex="-1" th:attr="aria-labelledby=${id + '-title'}">
     <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
         <div class="modal-content">
@@ -6,9 +11,9 @@
                 <h2 class="modal-title" th:id="${id + '-title'}" th:text="${title}"></h2>
                 <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Đóng"></button>
             </div>
-            <div class="modal-body" th:text="${message}"></div>
+            <div class="modal-body"><th:block th:replace="${body}"></th:block></div>
             <div class="modal-footer">
-                <button type="button" class="ts-button" data-bs-dismiss="modal">Quay lại</button>
+                <button type="button" class="ts-button" data-bs-dismiss="modal" th:text="${dismissLabel}">Quay lại</button>
                 <th:block th:replace="${actions}"></th:block>
             </div>
         </div>

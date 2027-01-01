@@ -8,6 +8,7 @@ import jakarta.persistence.Table;
 import java.time.LocalDateTime;
 import java.util.Objects;
 import org.salespointframework.catalog.Product.ProductIdentifier;
+import vn.edu.qnu.toolstore.inventory.StockStatus;
 
 @Entity
 @Table(name = "inventory_metadata")
@@ -58,7 +59,7 @@ public class InventoryMetadata {
         updatedAt = Objects.requireNonNull(time);
     }
 
-    // The quantity always comes from UniqueInventoryItem, never from metadata.
+    // Số lượng tồn luôn lấy từ UniqueInventoryItem, không lấy từ metadata.
     public StockStatus assess(int quantity) {
         if (quantity < 0) {
             throw new IllegalArgumentException("Quantity must not be negative");

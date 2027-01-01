@@ -2,7 +2,8 @@ package vn.edu.qnu.toolstore.account.service;
 
 import jakarta.validation.Validation;
 import org.junit.jupiter.api.Test;
-import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+
+import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.dto.CreateAccountCommand;
 import vn.edu.qnu.toolstore.account.dto.UpdateAccountCommand;
 

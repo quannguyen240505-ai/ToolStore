@@ -306,3 +306,12 @@ Khi cần thay đổi, trao đổi nhóm, ghi lý do, cập nhật phiên bản 
 |---|---|---|
 | v1.0 | 29/12/2026 | Quy tắc làm việc nhóm, GitHub Projects, Workflow, Testing, Review và Handover |
 | v1.1 | 30/12/2026 | Cập nhật MySQL 8.0.45, STS, YAML, tổ chức Test theo Robillard, Shared UI Foundation, kết quả Local Regression và checkpoint M03/Issue #4 |
+
+## Bổ sung quy ước ngôn ngữ mã nguồn (01/01/2027)
+
+- Giữ tiếng Anh cho tên package, Class, Interface, Method, Variable, Constant, Annotation và tên phương thức kiểm thử.
+- Viết Javadoc, Comment và ghi chú kỹ thuật bằng tiếng Việt có dấu, sử dụng UTF-8; giữ nguyên thuật ngữ chuyên ngành tiếng Anh như Transaction, Lock, Repository, Method Contracts và Business Rules khi phù hợp.
+- Ghi chú tập trung vào trách nhiệm, điều kiện trước/sau, ranh giới quyền, thứ tự khóa, ranh giới Transaction và lý do thiết kế. Không ghi chú chỉ để lặp lại mã nguồn.
+- Không dịch hoặc thay đổi kiểu dữ liệu, tên định danh, Annotation, cấu hình, chuỗi kỹ thuật hay logic nghiệp vụ trong đợt chuẩn hóa ghi chú.
+- Không sửa hàng loạt phân hệ của thành viên khác đang triển khai; trao đổi trước để tránh merge conflict.
+- Quy ước bổ sung này được đưa ra để nhóm xác nhận; không thay thế các Method Contracts hoặc Business Rules đã thống nhất.

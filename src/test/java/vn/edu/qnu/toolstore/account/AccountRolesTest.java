@@ -1,10 +1,12 @@
-package vn.edu.qnu.toolstore.account.domain;
+package vn.edu.qnu.toolstore.account;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;
 
 import org.junit.jupiter.api.Test;
 import org.salespointframework.useraccount.Role;
+
+import vn.edu.qnu.toolstore.account.AccountRoles;
 
 class AccountRolesTest {
 
