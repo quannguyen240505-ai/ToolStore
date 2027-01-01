@@ -87,6 +87,12 @@ class ProductCatalogServiceImpl implements ProductCatalogService, InventoryProdu
         return catalog.findById(Objects.requireNonNull(pid)).map(ProductCatalogServiceImpl::toInventoryProduct);
     }
 
+    @Override
+    @Transactional(propagation = Propagation.MANDATORY)
+    public Optional<ProductInfo> lockProduct(ProductIdentifier pid) {
+        return catalog.lockById(Objects.requireNonNull(pid)).map(ProductCatalogServiceImpl::toInventoryProduct);
+    }
+
     private static ProductInfo toInventoryProduct(ToolProduct product) {
         return new ProductInfo(product.getId(), product.getSku(), product.getName(), product.isActive());
     }

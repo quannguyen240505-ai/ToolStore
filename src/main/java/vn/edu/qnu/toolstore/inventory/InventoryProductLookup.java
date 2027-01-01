@@ -16,6 +16,9 @@ public interface InventoryProductLookup {
 
     Optional<ProductInfo> findProduct(ProductIdentifier pid);
 
+    /** Khóa sản phẩm và đọc trạng thái mới nhất trong Transaction của bên gọi. */
+    Optional<ProductInfo> lockProduct(ProductIdentifier pid);
+
     record ProductInfo(ProductIdentifier id, String sku, String name, boolean active) {
         public ProductInfo {
             Objects.requireNonNull(id);

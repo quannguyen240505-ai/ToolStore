@@ -20,6 +20,8 @@
     </th:block>
     <th:block th:if="${actionError != null and !actionError.isBlank()}">
         <div th:replace="~{fragments/components/alert :: alert(${actionError},'danger')}"></div>
+        <button th:if="${retryThresholdId != null}" type="button" class="ts-button ts-button--outline mb-3"
+                data-bs-toggle="modal" th:attr="data-bs-target=${'#' + retryThresholdId}">Nhập lại ngưỡng</button>
     </th:block>
 
     <!-- Lỗi truy vấn không đồng nghĩa với kết quả rỗng hoặc số lượng bằng 0. -->

@@ -7,6 +7,7 @@ import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
@@ -35,6 +36,7 @@ import vn.edu.qnu.toolstore.account.AccountRoles;
 import vn.edu.qnu.toolstore.account.domain.AccountProfileFixtures;
 import vn.edu.qnu.toolstore.account.repository.AccountProfileRepository;
 import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
+import vn.edu.qnu.toolstore.inventory.StockStatus;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.product.ProductStatus;
 import vn.edu.qnu.toolstore.product.domain.ToolProduct;
@@ -142,7 +144,7 @@ class InventoryQueryIT {
             assertTrue(restricted.headers().firstValue("Location").orElseThrow()
                     .endsWith("/account/password?restricted"));
 
-            // Không mở đường ghi tồn kho hoặc ngưỡng ở Batch truy vấn.
+            // Không cho ghi trực tiếp số lượng qua POST /inventory.
             var csrf = csrf(first.body());
             var write = manager.send(HttpRequest.newBuilder(uri("/inventory"))
                     .header("Content-Type", "application/x-www-form-urlencoded")
@@ -163,6 +165,126 @@ class InventoryQueryIT {
             assertFalse(failed.body().contains("Không tìm thấy sản phẩm."));
             assertFalse(failed.body().contains(prefix + "-01"));
         }
+    }
+
+    @Test
+    void updatesThresholdForManagerAndOwnerWithoutChangingQuantity() throws Exception {
+        var id = create("01", "Đổi ngưỡng", true, 3);
+        var zero = create("02", "Hết hàng", true, 0);
+        var inactive = create("03", "Ngừng", false, 2);
+        var oldTime = LocalDateTime.of(2000, 1, 1, 0, 0);
+        transactions.executeWithoutResult(s -> metadata.findById(id).orElseThrow().markUpdated(oldTime));
+        try (var manager = login(AccountRoles.MANAGER, false);
+                var owner = login(AccountRoles.OWNER, false);
+                var staff = login(AccountRoles.STAFF, false)) {
+            String query = "/inventory?keyword=" + prefix;
+            var page = get(manager, query);
+            assertEquals(200, page.statusCode());
+            assertTrue(page.body().contains("action=\"" + thresholdPath(id) + "\""));
+            assertFalse(page.body().contains("action=\"" + thresholdPath(inactive) + "\""));
+            assertFalse(get(staff, query).body().contains(thresholdPath(id)));
+            var updated = post(manager, thresholdPath(id), "value=0", csrf(page.body()));
+            assertEquals(302, updated.statusCode());
+            assertTrue(updated.headers().firstValue("Location").orElseThrow().endsWith("/inventory"));
+            assertTrue(get(manager, "/inventory").body().contains("Đã cập nhật ngưỡng cảnh báo."));
+            var view = stock.readStock(id, "fixture", "fixture", true);
+            assertEquals(0, view.threshold());
+            assertEquals(3, view.quantity());
+            assertEquals(StockStatus.NORMAL, view.status());
+            assertTrue(view.updatedAt().isAfter(oldTime));
+            assertFalse(get(manager, query + "&view=alert").body().contains(prefix + "-01"));
+
+            var token = csrf(get(owner, query).body());
+            assertEquals(302, post(owner, thresholdPath(id), "value=3", token).statusCode());
+            assertEquals(StockStatus.LOW, stock.readStock(id, "fixture", "fixture", true).status());
+            assertTrue(get(owner, query + "&view=alert").body().contains(prefix + "-01"));
+            token = csrf(get(owner, query).body());
+            assertEquals(302, post(owner, thresholdPath(zero), "value=0", token).statusCode());
+            assertEquals(StockStatus.OUT_OF_STOCK, stock.readStock(zero, "fixture", "fixture", true).status());
+            assertTrue(get(owner, query + "&view=alert").body().contains(prefix + "-02"));
+
+            token = csrf(get(owner, query).body());
+            assertEquals(302, post(owner, thresholdPath(id), "value=2147483647", token).statusCode());
+            assertEquals(Integer.MAX_VALUE, metadata.findById(id).orElseThrow().getThreshold());
+            assertEquals(3, stock.readStock(id, "fixture", "fixture", true).quantity());
+        }
+    }
+
+    @Test
+    void rejectsInvalidThresholdAndUnauthorizedWrites() throws Exception {
+        var id = create("01", "Giữ nguyên ngưỡng", true, 3);
+        var inactive = create("02", "Ngừng", false, 0);
+        var before = stock.readStock(id, "fixture", "fixture", true);
+        var inactiveBefore = stock.readStock(inactive, "fixture", "fixture", true);
+        String query = "/inventory?keyword=" + prefix;
+        try (var manager = login(AccountRoles.MANAGER, false);
+                var staff = login(AccountRoles.STAFF, false);
+                var temporary = login(AccountRoles.MANAGER, true);
+                var guest = HttpClient.newHttpClient()) {
+            var token = csrf(get(manager, query).body());
+            for (var form : List.of("value=-1", "value=1.5", "value=2.0", "value=", "value=abc",
+                    "value=2147483648", "value=3&value=4", "value=3&quantity=100", "")) {
+                var invalid = post(manager, thresholdPath(id), form, token);
+                assertEquals(400, invalid.statusCode(), form);
+                assertTrue(invalid.body().contains("Ngưỡng cảnh báo phải là số nguyên"));
+                assertTrue(invalid.body().contains("Nhập lại ngưỡng"));
+            }
+            assertEquals(409, post(manager, thresholdPath(inactive), "value=9", token).statusCode());
+            var unknown = ProductIdentifier.of(UUID.randomUUID().toString());
+            assertEquals(404, post(manager, thresholdPath(unknown), "value=9", token).statusCode());
+            assertEquals(403, post(manager, thresholdPath(id), "value=9", null).statusCode());
+            assertEquals(403, post(staff, thresholdPath(id), "value=9", csrf(get(staff, query).body())).statusCode());
+            assertEquals(403, post(guest, thresholdPath(id), "value=9", null).statusCode());
+            var restricted = post(temporary, thresholdPath(id), "value=9",
+                    csrf(get(temporary, "/account/password").body()));
+            assertEquals(302, restricted.statusCode());
+            assertTrue(restricted.headers().firstValue("Location").orElseThrow()
+                    .endsWith("/account/password?restricted"));
+            assertEquals(before, stock.readStock(id, "fixture", "fixture", true));
+            assertEquals(inactiveBefore, stock.readStock(inactive, "fixture", "fixture", true));
+        }
+    }
+
+    @Test
+    void rollsBackThresholdAndTimestampWhenDatabaseRejectsUpdate() throws Exception {
+        var id = create("01", "Rollback ngưỡng", true, 3);
+        var before = stock.readStock(id, "fixture", "fixture", true);
+        try (var manager = login(AccountRoles.MANAGER, false)) {
+            var token = csrf(get(manager, "/inventory?keyword=" + prefix).body());
+            // Chỉ chạy trên Database test đã được TestDatabaseGuard kiểm tra.
+            jdbc.execute("ALTER TABLE inventory_metadata ADD CONSTRAINT it_inv_threshold_rollback CHECK (threshold <> 123456789)");
+            try {
+                var failed = post(manager, thresholdPath(id), "value=123456789", token);
+                assertEquals(503, failed.statusCode());
+                assertTrue(failed.body().contains("Không thể xác nhận cập nhật ngưỡng"));
+                assertEquals(before, stock.readStock(id, "fixture", "fixture", true));
+            } finally {
+                jdbc.execute("ALTER TABLE inventory_metadata DROP CHECK it_inv_threshold_rollback");
+            }
+        }
+    }
+
+    @Test
+    void refusesThresholdUpdateWhenStockMetadataIsMissing() throws Exception {
+        var id = create("01", "Thiếu metadata", true, 3);
+        try (var manager = login(AccountRoles.MANAGER, false)) {
+            var token = csrf(get(manager, "/inventory?keyword=" + prefix).body());
+            transactions.executeWithoutResult(s -> metadata.deleteById(id));
+            assertEquals(503, post(manager, thresholdPath(id), "value=7", token).statusCode());
+            assertFalse(metadata.existsById(id));
+            assertEquals(3, inventory.findByProductIdentifier(id).orElseThrow().getQuantity().getAmount().intValueExact());
+        }
+    }
+
+    private static String thresholdPath(ProductIdentifier id) {
+        return "/inventory/" + id + "/threshold";
+    }
+
+    private HttpResponse<String> post(HttpClient client, String path, String form, String token) throws Exception {
+        String body = token == null ? form : form + (form.isEmpty() ? "" : "&") + "_csrf=" + enc(token);
+        return client.send(HttpRequest.newBuilder(uri(path))
+                .header("Content-Type", "application/x-www-form-urlencoded")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString());
     }
 
     private ProductIdentifier create(String suffix, String name, boolean active, int quantity) {

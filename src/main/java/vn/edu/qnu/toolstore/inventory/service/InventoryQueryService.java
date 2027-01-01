@@ -121,7 +121,9 @@ public class InventoryQueryService {
 
     private StockRow readRow(ProductInfo product, boolean manager) {
         var view = stock.readStock(product.id(), product.sku(), product.name(), manager);
-        return new StockRow(product.id(), view, product.active(), null);
+        String thresholdUrl = manager && product.active()
+                ? "/inventory/" + product.id() + "/threshold" : null;
+        return new StockRow(product.id(), view, product.active(), thresholdUrl);
     }
 
     private static boolean isAlert(StockRow row) {
@@ -137,7 +139,7 @@ public class InventoryQueryService {
                 || name.toLowerCase(Locale.ROOT).contains(text);
     }
 
-    /** Dữ liệu hiển thị mỗi dòng; thresholdUrl chưa được mở ở Batch truy vấn. */
+    /** Dữ liệu mỗi dòng; chỉ cung cấp URL đổi ngưỡng cho vai trò quản lý và sản phẩm đang kinh doanh. */
     public record StockRow(ProductIdentifier productId, StockView stock, boolean active, String thresholdUrl) {
     }
 

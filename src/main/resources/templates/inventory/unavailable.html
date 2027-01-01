@@ -3,8 +3,8 @@
       th:replace="~{layouts/auth :: layout('Tồn kho', ~{::content})}">
 <body>
 <section th:fragment="content" class="d-grid gap-3">
-    <h2>Không thể truy xuất dữ liệu tồn kho</h2>
-    <div th:replace="~{fragments/components/alert :: alert('Không tải được dữ liệu. Vui lòng thử lại.', 'danger')}"></div>
+    <h2 th:text="${writeError == true ? 'Không thể xác nhận cập nhật ngưỡng' : 'Không thể truy xuất dữ liệu tồn kho'}"></h2>
+    <div th:replace="~{fragments/components/alert :: alert(${writeError == true ? 'Vui lòng tải lại tồn kho để kiểm tra trước khi thử lại.' : 'Không tải được dữ liệu. Vui lòng thử lại.'}, 'danger')}"></div>
     <a class="ts-button ts-button--secondary" th:href="@{/inventory}">Thử lại</a>
 </section>
 </body>

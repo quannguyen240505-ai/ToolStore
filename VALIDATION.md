@@ -476,3 +476,38 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Issue #9 chưa đóng.
 - Issue #10 Stock Receipt chưa hoàn thành.
 - Chưa nghiệm thu tích hợp CART/SALE.
+
+## Batch08 - Stock Threshold Management
+
+- Ngày nghiệm thu: 01/01/2027.
+- Baseline: 8c96d45.
+- Phạm vi: UC-INV-04, INV-13, INV-14, INV-15.
+- Method Contracts INV/ORD v0.3.
+- Thứ tự khóa: Account, Product, Stock, Metadata.
+
+### Kiểm thử tự động
+
+- Java 25, Maven 3.9.16, MySQL 8.0.45.
+- Full Regression trên STS: 99/99 PASS.
+- Unit và Architecture Test: 44/44 PASS.
+- Integration Test: 55/55 PASS.
+- InventoryQueryIT: 6/6 PASS.
+- Failures: 0; Errors: 0; Skipped: 0.
+- BUILD SUCCESS: 54.881 giây.
+
+### Browser QA
+
+- OWNER cập nhật ngưỡng SP-001 từ 5 thành 10: PASS.
+- Số lượng tồn giữ nguyên bằng 0: PASS.
+- Trình duyệt từ chối ngưỡng âm -1: PASS.
+- MANAGER cập nhật ngưỡng từ 10 về 5: PASS.
+- STAFF không thấy chức năng thiết lập ngưỡng: PASS.
+- Trạng thái OUT_OF_STOCK được giữ nguyên.
+- Danh sách cảnh báo hiển thị đúng sản phẩm.
+
+### Trạng thái bàn giao
+
+- Batch08 đã qua kiểm thử cục bộ.
+- Remote CI của Batch08 chưa được xác minh tại thời điểm ghi.
+- Stock Receipt và Order Management chưa nghiệm thu.
+- Chưa merge nhánh INV vào develop.

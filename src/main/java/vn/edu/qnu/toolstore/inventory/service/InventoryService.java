@@ -8,6 +8,9 @@ import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 import org.springframework.dao.DataRetrievalFailureException;
+import vn.edu.qnu.toolstore.account.AccountAccessService;
+import vn.edu.qnu.toolstore.account.AccountRoles;
+import vn.edu.qnu.toolstore.inventory.InventoryProductLookup;
 import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
 import vn.edu.qnu.toolstore.inventory.StockView;
 
@@ -42,15 +45,20 @@ public class InventoryService implements InventoryStockAccess {
     private final InventoryLockRepository inventoryLocks;
     private final Clock clock;
     private final InventoryStockReader stockReader;
+    private final AccountAccessService access;
+    private final InventoryProductLookup products;
 
     public InventoryService(UniqueInventory<UniqueInventoryItem> inventory,
             InventoryMetadataRepository metadata, InventoryLockRepository inventoryLocks,
-            @Qualifier("toolStoreClock") Clock clock, InventoryStockReader stockReader) {
+            @Qualifier("toolStoreClock") Clock clock, InventoryStockReader stockReader,
+            AccountAccessService access, InventoryProductLookup products) {
         this.inventory = inventory;
         this.metadata = metadata;
         this.inventoryLocks = inventoryLocks;
         this.clock = clock;
         this.stockReader = stockReader;
+        this.access = access;
+        this.products = products;
     }
 
     /**
@@ -107,6 +115,39 @@ public class InventoryService implements InventoryStockAccess {
     @Override
     public boolean hasStock(ProductIdentifier pid, int quantity) {
         return stockReader.hasStock(pid, quantity);
+    }
+
+    /**
+     * UC-INV-04: chỉ OWNER/MANAGER được đổi ngưỡng của sản phẩm đang kinh doanh.
+     * Thứ tự khóa: ACC -> PRD -> inventory item -> metadata.
+     * Không thay đổi số lượng tồn, phiếu nhập hoặc đơn hàng.
+     */
+    @Transactional
+    public void changeThreshold(ProductIdentifier pid, int value) {
+        var actor = access.requireRole(AccountRoles.MANAGER);
+        if (value < 0) {
+            throw new InventoryThresholdException(InventoryThresholdException.Reason.INVALID_VALUE);
+        }
+        if (pid == null) {
+            throw new InventoryThresholdException(InventoryThresholdException.Reason.NOT_FOUND);
+        }
+        access.recheckForWrite(actor);
+        var product = products.lockProduct(pid).orElseThrow(
+                () -> new InventoryThresholdException(InventoryThresholdException.Reason.NOT_FOUND));
+        if (!product.active()) {
+            throw new InventoryThresholdException(InventoryThresholdException.Reason.INACTIVE);
+        }
+
+        var item = inventoryLocks.lockByProductIds(List.of(pid)).getFirst();
+        try {
+            InventoryStockReader.checkedQuantity(item.getQuantity().getAmount());
+        } catch (IllegalStateException ex) {
+            throw new DataRetrievalFailureException("Dữ liệu số lượng tồn không hợp lệ.", ex);
+        }
+        var details = metadata.lockById(pid).orElseThrow(
+                () -> new DataRetrievalFailureException("Thiếu metadata tồn kho."));
+        details.changeThreshold(value);
+        details.markUpdated(LocalDateTime.now(clock));
     }
 
     /**
