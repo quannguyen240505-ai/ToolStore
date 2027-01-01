@@ -1,0 +1,199 @@
+"""Kiểm thử Chrome thật trên route production, chỉ dùng dữ liệu fixture của toolstore_test.
+
+Không cài thư viện mới: giao tiếp ChromeDriver đã có qua HTTP WebDriver chuẩn.
+Chạy từ CartSaleRouteIT trên CI, hoặc bật TOOLSTORE_CHROME_QA=true tại máy có ChromeDriver.
+"""
+import base64
+import json
+import os
+from pathlib import Path
+import shutil
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from urllib.parse import urlencode
+from urllib.request import Request, build_opener, ProxyHandler
+
+BASE, USER, PASSWORD, SKU, PID = sys.argv[1:]
+OUT = Path("target/failsafe-reports")
+OUT.mkdir(parents=True, exist_ok=True)
+opener = build_opener(ProxyHandler({}))
+driver_path = shutil.which("chromedriver")
+if not driver_path and os.getenv("CHROMEWEBDRIVER"):
+    driver_path = str(Path(os.environ["CHROMEWEBDRIVER"]) / "chromedriver")
+if not driver_path or not Path(driver_path).is_file():
+    raise RuntimeError("ChromeDriver chưa có trong môi trường Chrome QA; không bỏ qua phép kiểm thử.")
+
+with socket.socket() as listener:
+    listener.bind(("127.0.0.1", 0))
+    port = listener.getsockname()[1]
+
+driver_url = "http://127.0.0.1:" + str(port)
+with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDirectory() as profile:
+    process = subprocess.Popen([driver_path, f"--port={port}", "--allowed-ips=127.0.0.1"],
+                               stdout=log, stderr=subprocess.STDOUT)
+    session = None
+
+    def call(method, path, payload=None):
+        data = None if payload is None else json.dumps(payload).encode()
+        request = Request(driver_url + path, data=data, method=method, headers={"Content-Type": "application/json"})
+        with opener.open(request, timeout=15) as response:
+            body = json.load(response)
+        value = body.get("value")
+        if isinstance(value, dict) and value.get("error"):
+            raise RuntimeError(value)
+        return value
+
+    def wait(check, desc, seconds=8):
+        deadline = time.monotonic() + seconds
+        while time.monotonic() < deadline:
+            try:
+                result = check()
+                if result:
+                    return result
+            except (OSError, RuntimeError):
+                pass
+            time.sleep(0.1)
+        raise AssertionError(desc)
+
+    def command(method, path, payload=None):
+        return call(method, "/session/" + session + path, payload)
+
+    def js(script, *args):
+        return command("POST", "/execute/sync", {"script": script, "args": list(args)})
+
+    def element(selector):
+        return command("POST", "/element", {"using": "css selector", "value": selector})["element-6066-11e4-a52e-4f735466cecf"]
+
+    def click(selector):
+        command("POST", "/element/" + element(selector) + "/click", {})
+
+    def type_text(selector, value):
+        e = "/element/" + element(selector)
+        command("POST", e + "/clear", {})
+        command("POST", e + "/value", {"text": value, "value": list(value)})
+
+    def require_text(value):
+        wait(lambda: js("return document.querySelector('main')?.innerText.includes(arguments[0]);", value),
+             "Không tìm thấy nội dung: " + value)
+
+    def navigate(path):
+        command("POST", "/url", {"url": BASE + path})
+
+    def snapshot(name):
+        # Chụp từ cùng viewport 1440x900 của Figma; chỉ lưu hình fixture, không chụp login.
+        assert js("return document.documentElement.scrollWidth <= document.documentElement.clientWidth + 2;"), "Nội dung tràn ngang: " + name
+        image = command("GET", "/screenshot")
+        (OUT / ("cart-sale-chrome-" + name + ".png")).write_bytes(base64.b64decode(image))
+        print("CHROME QA SNAPSHOT", name, flush=True)
+
+    def show_modal(selector):
+        wait(lambda: js("return !!document.querySelector(arguments[0] + '.show');", selector),
+             "Dialog không hiển thị: " + selector)
+
+    def close_modal(selector):
+        # ESC qua WebDriver, kiểm chứng modal đóng và trả focus.
+        command("POST", "/actions", {"actions": [{"type": "key", "id": "keyboard",
+                "actions": [{"type": "keyDown", "value": "\ue00c"}, {"type": "keyUp", "value": "\ue00c"}]}]})
+        wait(lambda: js("return !document.querySelector(arguments[0] + '.show');", selector),
+             "Dialog không đóng khi nhấn ESC: " + selector)
+
+    def find_and_add():
+        navigate("/cart?" + urlencode({"keyword": SKU}))
+        require_text(SKU)
+        click("form[action='/cart/mutate']:has(input[name='action'][value='ADD']):has(input[name='productId'][value='" + PID + "']) button")
+        require_text("125.000 ₫")
+
+    def start_payment():
+        click("form[action='/sale/prepare'] button.ts-button--primary")
+        show_modal("#sale-total")
+        snapshot("04-confirm-total")
+        click("#sale-total form[action='/sale/start'] button[type='submit']")
+        require_text("Chọn phương thức để nhập thông tin thanh toán.")
+        snapshot("05-payment-choice")
+
+    try:
+        wait(lambda: call("GET", "/status").get("ready"), "ChromeDriver không sẵn sàng", 12)
+        options = {"args": ["--headless=new", "--window-size=1440,900", "--no-sandbox",
+                            "--disable-dev-shm-usage", "--user-data-dir=" + profile]}
+        binary = os.getenv("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
+        if binary:
+            options["binary"] = binary
+        created = call("POST", "/session", {"capabilities": {"alwaysMatch": {
+            "browserName": "chrome", "goog:chromeOptions": options, "goog:loggingPrefs": {"browser": "ALL"}}}})
+        session = created["sessionId"]
+        print("CHROME QA browserVersion=" + str(created["capabilities"].get("browserVersion")), flush=True)
+        command("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
+                "params": {"width": 1440, "height": 900, "deviceScaleFactor": 1, "mobile": False}})
+        navigate("/login")
+        type_text("input[name='username']", USER)
+        type_text("input[name='password']", PASSWORD)
+        click("form[action='/login'] button[type='submit']")
+        navigate("/cart?" + urlencode({"keyword": SKU}))
+        require_text("Giỏ hàng đang trống")
+        snapshot("00-empty-cart")
+        find_and_add()
+        snapshot("01-cart")
+        click("button[data-bs-target='#cart-remove-0']")
+        show_modal("#cart-remove-0")
+        snapshot("02-remove-dialog")
+        close_modal("#cart-remove-0")
+        click("button[data-bs-target='#cart-clear']")
+        show_modal("#cart-clear")
+        snapshot("03-clear-dialog")
+        close_modal("#cart-clear")
+
+        start_payment()
+        click("form[action='/sale/method']:has(input[value='CASH']) button")
+        type_text("#cash-given", "100000")
+        click("form[action='/sale/cash'] button")
+        require_text("Còn thiếu 25.000 ₫")
+        assert js("return document.getElementById('sale-confirm').disabled;")
+        snapshot("06-cash-short")
+        type_text("#cash-given", "150000")
+        click("form[action='/sale/cash'] button")
+        require_text("25.000 ₫")
+        assert not js("return document.getElementById('sale-confirm').disabled;")
+        snapshot("07-cash-valid")
+        click("button[data-bs-target='#sale-end']")
+        show_modal("#sale-end")
+        snapshot("08-end-dialog")
+        close_modal("#sale-end")
+        click("#sale-confirm")
+        require_text("Bán hàng thành công")
+        require_text("Phương thức: Tiền mặt")
+        snapshot("09-cash-success")
+        click("main a[href='/cart']")
+        require_text("Giỏ hàng đang trống")
+        find_and_add()
+        start_payment()
+        click("form[action='/sale/method']:has(input[value='BANK_TRANSFER']) button")
+        require_text("không kết nối ngân hàng thật")
+        snapshot("10-transfer")
+        click("form[action='/sale/transfer'] button")
+        require_text("Giao dịch mô phỏng thành công")
+        snapshot("11-transfer-verified")
+        click("#sale-confirm")
+        require_text("Bán hàng thành công")
+        require_text("Phương thức: Chuyển khoản mô phỏng")
+        snapshot("12-transfer-success")
+        click("main a[href='/cart']")
+        require_text("Giỏ hàng đang trống")
+        snapshot("13-after-sale")
+        errors = command("POST", "/log", {"type": "browser"})
+        critical = [e["message"] for e in errors if e.get("level") == "SEVERE" and "favicon" not in e.get("message", "")]
+        assert not critical, critical
+        print("CHROME QA PASS: hai luồng bán hàng thật, 4 dialog, tiền thiếu, chuyển khoản, giỏ rỗng", flush=True)
+    finally:
+        if session:
+            try:
+                command("DELETE", "")
+            except Exception:
+                pass
+        process.terminate()
+        try:
+            process.wait(timeout=5)
+        except subprocess.TimeoutExpired:
+            process.kill()

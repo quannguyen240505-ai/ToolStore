@@ -257,7 +257,10 @@ public class CheckoutService {
             decision = switch (method) {
                 case CASH -> new CashStrategy().evaluate(attempt.getTotalVnd(), cmd.input());
                 case BANK_TRANSFER -> {
-                    // Chưa có quy tắc triển khai simulator thì từ chối kỹ thuật, không giả kết quả.
+                    // Không sinh lại mã mô phỏng khi trình duyệt gửi lặp yêu cầu đã được chấp nhận.
+                    if (attempt.getPayment() != null && cmd.input() != null && cmd.input().simulationRequested()) {
+                        yield PaymentDecision.accepted(attempt.getPayment());
+                    }
                     var simulator = transferSimulators.getIfAvailable();
                     if (simulator == null) {
                         throw new IllegalStateException("Chưa cấu hình mô phỏng chuyển khoản");
@@ -381,5 +384,3 @@ public class CheckoutService {
     private record OpenCandidate(UUID attemptId, UUID cartId, UserAccountIdentifier ownerId) {
     }
 }
-
-

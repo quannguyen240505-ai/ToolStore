@@ -2,7 +2,7 @@ package vn.edu.qnu.toolstore.sale.service.payment;
 
 /**
  * Điểm tích hợp mô phỏng nội bộ theo Object Design.
- * Chưa gắn Spring bean hoặc tự chọn quy tắc sinh kết quả khi nhóm chưa chốt.
+ * Kết quả do server sinh, không kết nối ngân hàng hay Payment Gateway.
  */
 public abstract class TransferSimulator {
 

@@ -63,7 +63,7 @@ class CartSaleViewIT {
     @Autowired JdbcTemplate jdbc;
 
     @Test
-    void renderedViewsCoverCartPaymentAndResultWithoutOpeningBusinessRoutes() throws Exception {
+    void renderedViewsCoverCartPaymentAndResultWithProductionForms() throws Exception {
         String unique = UUID.randomUUID().toString();
         var account = transactions.execute(tx -> {
             var user = users.create("view-" + unique, UnencryptedPassword.of(PASSWORD),
@@ -149,7 +149,7 @@ class CartSaleViewIT {
             assertTrue(wrongTransfer.contains("Số tiền chuyển khoản không khớp tổng thanh toán."));
             assertTrue(wrongTransfer.contains("kiểm tra giá hiện hành"));
             assertFalse(wrongTransfer.contains("Đã ghi nhận đơn hàng"));
-            // Kiểm chứng HTML form thật bằng model fixture, không nới SecurityConfig.
+            // Kiểm chứng HTML form bằng model fixture; luồng HTTP thật được kiểm riêng.
             var liveCart = render(browser, "cart-live");
             assertTrue(liveCart.contains("action=\"/cart/mutate\""));
             assertTrue(liveCart.contains("action=\"/sale/prepare\""));
@@ -164,9 +164,9 @@ class CartSaleViewIT {
             assertTrue(liveCash.contains("name=\"cashText\""));
             assertTrue(liveCash.contains("name=\"_csrf\""));
             assertFalse(liveCash.contains("name=\"securityVersion\""));
-            // Route production vẫn chờ ACC whitelist; không mở SecurityConfig tạm.
-            assertEquals(403, browser.get("/cart").statusCode());
-            assertEquals(403, browser.get("/sale/checkout").statusCode());
+            // STAFF có quyền route checkout, nhưng thiếu định danh thì bị từ chối validation.
+            assertEquals(400, browser.get("/sale/checkout").statusCode());
+            assertEquals(403, browser.get("/sale/not-exposed").statusCode());
         } finally {
             transactions.executeWithoutResult(tx -> {
                 jdbc.update("DELETE FROM account_profile WHERE account_id = ?", account.getId().toString());
@@ -303,4 +303,3 @@ class CartSaleViewIT {
         }
     }
 }
-
