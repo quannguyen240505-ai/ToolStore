@@ -347,3 +347,19 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
 - Giữ nguyên chữ ký `ProductCatalogService`, `ProductSnapshot`,
   `recheckForWrite(ctx): void`, `TestDatabaseGuard`, `pom.xml`, CI và các
   phân hệ khác. Code review và tích hợp vào `develop` đang chờ.
+
+### Review PR #27 — Ổn định kiểm thử qua `00:00` và chuẩn hóa Comment/Javadoc
+
+- Bổ sung `@TestConfiguration` cô lập (`TestClock` cố định theo `Asia/Ho_Chi_Minh`)
+  trong `ProductPricingIT`, thay toàn bộ mốc `Instant.now()` bằng `testClock.instant()`
+  để tránh flake khi chạy qua `00:00`, đồng thời kiểm chứng chuyển giá trực tiếp
+  qua HTTP tại `23:59:59.999+07:00` và đúng `00:00:00.000+07:00` cho cả MANAGER
+  và STAFF.
+- Chuẩn hóa toàn bộ Comment/Javadoc trong phạm vi PR #27 sang tiếng Việt, giữ
+  nguyên thuật ngữ kỹ thuật tiếng Anh; giữ nguyên `account.domain.AccountRoles`
+  theo thống nhất để tránh trùng lặp khi tích hợp INV.
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` (Java 25.0.2, MySQL 8.0.45 cô lập
+  `toolstore_test`, `READ_COMMITTED`): **BUILD SUCCESS, 75/75 PASS** trong
+  `01:08 min` (hoàn tất lúc `20:00:36` ngày `01/01/2027`, UTC+7), gồm **33 unit test**
+  và **42 integration test**, 0 failure, 0 error, 0 skipped.
+- JaCoCo package `product`: `756/880` dòng (`85.9%`), `295/464` nhánh (`63.6%`).

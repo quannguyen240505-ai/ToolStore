@@ -14,6 +14,7 @@ import java.util.UUID;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 
+/** Bản ghi lịch sử cập nhật giá bất biến của sản phẩm, có hiệu lực từ mốc {@code effectiveAt}. */
 @Entity
 @Table(name = "price_change",
         uniqueConstraints = @UniqueConstraint(name = "uk_price_change_product_revision",

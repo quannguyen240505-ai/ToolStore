@@ -27,21 +27,21 @@ class PriceServiceTest {
 
     @Test
     void computesNextLocalMidnightInStoreTimezoneAcrossDayAndYearBoundaries() {
-        var zone = StoreTimeConfiguration.STORE_ZONE; // Asia/Ho_Chi_Minh (UTC+7)
+        var zone = StoreTimeConfiguration.STORE_ZONE; // Múi giờ cửa hàng Asia/Ho_Chi_Minh (UTC+7)
 
-        // 2026-12-29 14:20:00+07:00 -> 2026-12-30 00:00:00+07:00 = 2026-12-29T17:00:00Z
+        // Trong ngày 29/12/2026 14:20+07:00 -> hiệu lực 00:00 ngày 30/12/2026+07:00 (2026-12-29T17:00:00Z)
         assertEquals(Instant.parse("2026-12-29T17:00:00Z"),
                 PriceService.nextLocalMidnight(Instant.parse("2026-12-29T07:20:00Z"), zone));
 
-        // 2026-12-29 23:59:59.999+07:00 -> still 2026-12-30 00:00:00+07:00
+        // Sát mốc chuyển ngày 29/12/2026 23:59:59.999+07:00 -> vẫn hiệu lực 00:00 ngày 30/12/2026+07:00
         assertEquals(Instant.parse("2026-12-29T17:00:00Z"),
                 PriceService.nextLocalMidnight(Instant.parse("2026-12-29T16:59:59.999Z"), zone));
 
-        // Exact 2026-12-30 00:00:00+07:00 -> next day 2026-12-31 00:00:00+07:00
+        // Đúng 00:00 ngày 30/12/2026+07:00 -> hiệu lực sang 00:00 ngày 31/12/2026+07:00
         assertEquals(Instant.parse("2026-12-30T17:00:00Z"),
                 PriceService.nextLocalMidnight(Instant.parse("2026-12-29T17:00:00Z"), zone));
 
-        // Year boundary: 2026-12-31 21:30+07:00 -> 2027-01-01 00:00+07:00 = 2026-12-31T17:00:00Z
+        // Qua ranh giới năm: 31/12/2026 21:30+07:00 -> hiệu lực 00:00 ngày 01/01/2027+07:00
         assertEquals(Instant.parse("2026-12-31T17:00:00Z"),
                 PriceService.nextLocalMidnight(Instant.parse("2026-12-31T14:30:00Z"), zone));
     }
@@ -77,8 +77,8 @@ class PriceServiceTest {
         var products = Map.of(pid, product);
         var changes = new ArrayList<PriceChange>();
 
-        var day2Midnight = Instant.parse("2026-12-29T17:00:00Z"); // 2026-12-30 00:00+07:00
-        var day3Midnight = Instant.parse("2026-12-30T17:00:00Z"); // 2026-12-31 00:00+07:00
+        var day2Midnight = Instant.parse("2026-12-29T17:00:00Z"); // 00:00 ngày 30/12/2026 (UTC+7)
+        var day3Midnight = Instant.parse("2026-12-30T17:00:00Z"); // 00:00 ngày 31/12/2026 (UTC+7)
         changes.add(new PriceChange(pid, 1L, 120_000L, uid, "Quản lý A",
                 Instant.parse("2026-12-29T06:00:00Z"), day2Midnight));
         changes.add(new PriceChange(pid, 2L, 125_000L, uid, "Quản lý B",
@@ -89,22 +89,22 @@ class PriceServiceTest {
         var service = new PriceService(inMemoryCatalog(products), inMemoryHistory(changes), null,
                 Clock.fixed(day2Midnight.minusSeconds(1), StoreTimeConfiguration.STORE_ZONE));
 
-        // 1ms before 00:00 -> still initial price
+        // Trước mốc 00:00 đúng 1ms -> vẫn áp dụng giá ban đầu
         assertEquals(100_000L, service.resolveAt(pid, day2Midnight.minusMillis(1)));
         assertEquals(100_000L, service.currentPriceVnd(pid));
 
-        // Exact 00:00 day 2 -> revision 2 wins (last valid update on day 1)
+        // Đúng mốc 00:00 ngày 2 -> áp dụng revision 2 (lần cập nhật hợp lệ cuối cùng ngày 1)
         assertEquals(125_000L, service.resolveAt(pid, day2Midnight));
         assertEquals(125_000L, service.resolveAt(pid, day3Midnight.minusMillis(1)));
 
-        // Exact 00:00 day 3 -> revision 3 wins
+        // Đúng mốc 00:00 ngày 3 -> áp dụng revision 3
         assertEquals(140_000L, service.resolveAt(pid, day3Midnight));
 
-        // Historical resolution at day 2 still returns revision 2; Product.getPrice() never mutated
+        // Tra cứu giá lịch sử ở ngày 2 vẫn trả về revision 2; không thay đổi Product.getPrice()
         assertEquals(125_000L, service.resolveAt(pid, day2Midnight.plusSeconds(3600)));
         assertEquals(100_000L, product.initialPriceVnd());
 
-        // Missing product or null arguments rejected
+        // Từ chối khi sản phẩm không tồn tại hoặc tham số null
         assertThrows(ProductNotFoundException.class, () -> service.resolveAt(ProductIdentifier.of("missing"), day2Midnight));
         assertThrows(IllegalArgumentException.class, () -> service.resolveAt(null, day2Midnight));
         assertThrows(NullPointerException.class, () -> service.resolveAt(pid, null));

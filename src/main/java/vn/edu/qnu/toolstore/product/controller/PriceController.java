@@ -24,6 +24,7 @@ import vn.edu.qnu.toolstore.product.service.PriceService;
 import vn.edu.qnu.toolstore.product.service.ProductBrowseService;
 import vn.edu.qnu.toolstore.product.service.ProductValidationException;
 
+/** Controller xử lý luồng xem và cập nhật giá bán sản phẩm cho OWNER/MANAGER. */
 @Controller
 @RequestMapping(ProductWebSupport.PATH)
 class PriceController {

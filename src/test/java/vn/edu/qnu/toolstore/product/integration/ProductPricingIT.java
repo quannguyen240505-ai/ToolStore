@@ -9,8 +9,10 @@ import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.time.Clock;
 import java.time.Instant;
 import java.time.LocalDateTime;
+import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.Base64;
 import java.util.LinkedHashMap;
@@ -21,8 +23,10 @@ import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
+import java.util.concurrent.atomic.AtomicReference;
 import java.util.regex.Pattern;
 import org.junit.jupiter.api.AfterEach;
+import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.salespointframework.inventory.UniqueInventory;
@@ -36,8 +40,11 @@ import org.salespointframework.useraccount.UserAccountManagement;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.boot.test.web.server.LocalServerPort;
+import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.ActiveProfiles;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -57,12 +64,18 @@ import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+/**
+ * Integration Test trên MySQL 8.0.45 cho luồng quản lý giá sản phẩm (Issue #8).
+ * Dùng {@link TestClock} cố định theo giờ cửa hàng để tránh lệ thuộc thời điểm chạy qua 00:00.
+ */
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         useMainMethod = SpringBootTest.UseMainMethod.ALWAYS)
 @ActiveProfiles("test")
-@Import(TestDatabaseGuard.class)
+@Import({TestDatabaseGuard.class, ProductPricingIT.ClockTestConfig.class})
 class ProductPricingIT {
 
+    // Mốc chuẩn 29/12/2026 14:00:00+07:00, độc lập hoàn toàn với giờ hệ thống thực tế.
+    private static final Instant BASE_TIME = Instant.parse("2026-12-29T07:00:00Z");
     private static final String PASSWORD = "fixture-price-password";
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
     private static final byte[] PNG_BYTES = Base64.getDecoder().decode(
@@ -75,6 +88,7 @@ class ProductPricingIT {
 
     @LocalServerPort int port;
     @Value("${salespoint.storage.location}") String storageLocation;
+    @Autowired TestClock testClock;
     @Autowired UserAccountManagement users;
     @Autowired AccountProfileRepository profiles;
     @Autowired ToolProductCatalog catalog;
@@ -85,8 +99,14 @@ class ProductPricingIT {
     @Autowired TransactionTemplate transactions;
     @Autowired JdbcTemplate jdbc;
 
+    @BeforeEach
+    void resetClock() {
+        testClock.set(BASE_TIME);
+    }
+
     @AfterEach
     void cleanFixtures() {
+        testClock.set(BASE_TIME);
         for (var pid : productFixtures) {
             transactions.executeWithoutResult(status -> {
                 jdbc.update("DELETE FROM price_change WHERE product_id = ?", pid.toString());
@@ -130,7 +150,7 @@ class ProductPricingIT {
         var staffClient = login(staff.getUsername());
         var tempClient = login(tempManager.getUsername());
 
-        // 1. STAFF cannot access GET/POST /products/{id}/price and does not see pending price or update button
+        // 1. STAFF bị chặn GET/POST /products/{id}/price và không thấy nút cập nhật hay giá chờ áp dụng
         var staffDetail = get(staffClient, "/products/" + pid);
         assertEquals(200, staffDetail.statusCode());
         assertTrue(staffDetail.body().contains("100.000 ₫"));
@@ -141,16 +161,16 @@ class ProductPricingIT {
         assertEquals(403, postForm(staffClient, "/products/" + pid + "/price",
                 Map.of("price", "120000"), staffCsrf).statusCode());
 
-        // 2. Temp-password MANAGER is restricted to /account/password?restricted
+        // 2. Phiên MANAGER còn mật khẩu tạm bị chuyển về /account/password?restricted
         var tempResp = get(tempClient, "/products/" + pid + "/price");
         assertEquals(302, tempResp.statusCode());
         assertTrue(tempResp.headers().firstValue("location").orElse("").endsWith("/account/password?restricted"));
 
-        // 3. Missing CSRF is rejected with 403
+        // 3. Yêu cầu POST thiếu CSRF token bị từ chối với HTTP 403
         assertEquals(403, postForm(ownerClient, "/products/" + pid + "/price",
                 Map.of("price", "120000"), null).statusCode());
 
-        // 4. Missing product returns 404
+        // 4. Sản phẩm không tồn tại trả về HTTP 404
         assertEquals(404, get(ownerClient, "/products/non-existent-id/price").statusCode());
         var ownerPricePage = get(ownerClient, "/products/" + pid + "/price");
         assertEquals(200, ownerPricePage.statusCode());
@@ -160,12 +180,12 @@ class ProductPricingIT {
         assertEquals(404, postForm(ownerClient, "/products/non-existent-id/price",
                 Map.of("price", "120000"), ownerCsrf).statusCode());
 
-        // 5. Reject injected out-of-scope parameters (e.g., effectiveAt / updatedBy) with 400
+        // 5. Chặn tham số tiêm ngoài phạm vi (như effectiveAt) với HTTP 400 và không ghi PriceChange
         assertEquals(400, postForm(ownerClient, "/products/" + pid + "/price",
                 Map.of("price", "120000", "effectiveAt", "2026-01-01T00:00:00Z"), ownerCsrf).statusCode());
         assertEquals(0L, priceChanges.lastRevision(pid));
 
-        // 6. OWNER schedules first valid price -> current stays 100.000, pending becomes 120.000 (rev 1)
+        // 6. OWNER đặt lịch giá hợp lệ lần 1 -> giá hiện hành giữ 100.000, giá chờ là 120.000 (revision 1)
         var firstSchedule = postForm(ownerClient, "/products/" + pid + "/price",
                 Map.of("price", "120000"), ownerCsrf);
         assertEquals(302, firstSchedule.statusCode());
@@ -177,9 +197,10 @@ class ProductPricingIT {
         assertTrue(detailAfterFirst.body().contains("100.000 ₫"));
         assertTrue(detailAfterFirst.body().contains("120.000 ₫"));
         assertTrue(detailAfterFirst.body().contains("Chủ Cửa Hàng"));
-        assertTrue(detailAfterFirst.body().contains("00:00 ngày"));
+        assertTrue(detailAfterFirst.body().contains("00:00 ngày 30/12/2026"));
 
-        // 7. MANAGER updates price again on the same day -> revision 2 replaces pending as 135.000
+        // 7. MANAGER cập nhật tiếp trong cùng ngày (16:00+07) -> revision 2 thay mức chờ thành 135.000
+        testClock.set(Instant.parse("2026-12-29T09:00:00Z"));
         var managerDialog = get(managerClient, "/products/" + pid + "/price");
         assertEquals(200, managerDialog.statusCode());
         assertTrue(managerDialog.body().contains("120.000 ₫"));
@@ -195,42 +216,52 @@ class ProductPricingIT {
         assertTrue(detailAfterSecond.body().contains("100.000 ₫"));
         assertTrue(detailAfterSecond.body().contains("135.000 ₫"));
         assertTrue(detailAfterSecond.body().contains("Quản Lý Giá"));
-        // Initial Product.getPrice() is never mutated
+        // Không thay đổi giá ban đầu lưu trên Product.getPrice()
         assertEquals(100_000L, catalog.findById(pid).orElseThrow().initialPriceVnd());
 
-        // 8. Invalid prices (blank, 0, negative, decimal, overflow) return 400 and keep rev 2 pending intact
+        // 8. Giá sai (trống, 0, âm, thập phân, vượt long, chữ) trả HTTP 400 và giữ nguyên giá chờ revision 2
         for (String invalid : List.of("", "0", "-5000", "135000.5", "999999999999999999999999", "abc")) {
             var bad = postForm(managerClient, "/products/" + pid + "/price",
                     Map.of("price", invalid), managerCsrf);
-            assertEquals(400, bad.statusCode(), "Expected 400 for invalid price: " + invalid);
+            assertEquals(400, bad.statusCode(), "Phải trả HTTP 400 cho giá không hợp lệ: " + invalid);
             assertTrue(bad.body().contains("Không ghi nhận giá không hợp lệ."));
             assertTrue(bad.body().contains("135.000 ₫"));
             assertEquals(2L, priceChanges.lastRevision(pid));
         }
 
-        // 9. Verify effectiveAt is 00:00 next day in Asia/Ho_Chi_Minh and ProductCatalogService resolves across midnight
-        var latestPending = priceChanges.latestPending(pid, Instant.now()).orElseThrow();
+        // 9. Kiểm tra effectiveAt đúng 00:00 ngày kế tiếp (Asia/Ho_Chi_Minh) và chuyển giá thực tế qua mốc 00:00
+        var latestPending = priceChanges.latestPending(pid, testClock.instant()).orElseThrow();
         assertEquals(2L, latestPending.getRevision());
         assertEquals(135_000L, latestPending.getPriceVnd());
         assertEquals(manager.getId(), latestPending.getUpdatedBy());
         assertEquals("Quản Lý Giá", latestPending.getUpdatedByName());
-        var expectedEffective = latestPending.getUpdatedAt()
-                .atZone(StoreTimeConfiguration.STORE_ZONE)
-                .toLocalDate().plusDays(1)
-                .atStartOfDay(StoreTimeConfiguration.STORE_ZONE)
-                .toInstant();
+        var expectedEffective = Instant.parse("2026-12-29T17:00:00Z"); // 00:00 ngày 30/12/2026+07:00
         assertEquals(expectedEffective, latestPending.getEffectiveAt());
 
-        // 1ms before 00:00 -> still initial price 100.000
-        assertEquals(100_000L, catalogService.getSaleProduct(pid, expectedEffective.minusMillis(1)).unitPriceVnd());
-        // Exact 00:00 -> revision 2 (135.000) takes effect automatically without scheduler
-        assertEquals(135_000L, catalogService.getSaleProduct(pid, expectedEffective).unitPriceVnd());
+        // Sát mốc 00:00 (23:59:59.999+07:00): giá hiện hành qua API và HTTP vẫn là 100.000, giá chờ là 135.000
+        testClock.set(expectedEffective.minusMillis(1));
+        assertEquals(100_000L, catalogService.getSaleProduct(pid, testClock.instant()).unitPriceVnd());
+        var detailBeforeMidnight = get(managerClient, "/products/" + pid);
+        assertEquals(200, detailBeforeMidnight.statusCode());
+        assertTrue(detailBeforeMidnight.body().contains("100.000 ₫"));
+        assertTrue(detailBeforeMidnight.body().contains("135.000 ₫"));
 
-        // 10. OWNER/MANAGER can also schedule price on INACTIVE product; snapshot still reports INACTIVE status
+        // Đúng mốc 00:00 ngày kế tiếp: tự động áp dụng 135.000 trên cả ProductCatalogService và giao diện HTTP
+        testClock.set(expectedEffective);
+        assertEquals(135_000L, catalogService.getSaleProduct(pid, testClock.instant()).unitPriceVnd());
+        var managerAfterMidnight = get(managerClient, "/products/" + pid);
+        assertEquals(200, managerAfterMidnight.statusCode());
+        assertTrue(managerAfterMidnight.body().contains("135.000 ₫"));
+        assertTrue(managerAfterMidnight.body().contains("Chưa có giá chờ áp dụng."));
+        var staffAfterMidnight = get(staffClient, "/products/" + pid);
+        assertEquals(200, staffAfterMidnight.statusCode());
+        assertTrue(staffAfterMidnight.body().contains("135.000 ₫"));
+
+        // 10. OWNER/MANAGER vẫn đặt lịch giá được cho sản phẩm INACTIVE; ProductSnapshot vẫn giữ trạng thái INACTIVE
         var inactivePost = postForm(ownerClient, "/products/" + inactivePid + "/price",
                 Map.of("price", "95000"), ownerCsrf);
         assertEquals(302, inactivePost.statusCode());
-        var inactivePending = priceChanges.latestPending(inactivePid, Instant.now()).orElseThrow();
+        var inactivePending = priceChanges.latestPending(inactivePid, testClock.instant()).orElseThrow();
         var inactiveSnap = catalogService.getSaleProduct(inactivePid, inactivePending.getEffectiveAt());
         assertEquals(ProductStatus.INACTIVE, inactiveSnap.status());
         assertEquals(95_000L, inactiveSnap.unitPriceVnd());
@@ -241,11 +272,11 @@ class ProductPricingIT {
         var manager = register(AccountRoles.MANAGER, "Quản Lý Lịch Giá", false);
         var pid = persistProduct("SP-PRC-MID", "Cờ lê đa năng", 150_000L, ProductStatus.ACTIVE);
 
-        var day1Update1 = Instant.parse("2026-12-29T04:00:00Z"); // 11:00+07
-        var day1Update2 = Instant.parse("2026-12-29T09:00:00Z"); // 16:00+07
-        var day2Midnight = Instant.parse("2026-12-29T17:00:00Z"); // 2026-12-30 00:00+07
-        var day2Update = Instant.parse("2026-12-30T03:00:00Z"); // 2026-12-30 10:00+07
-        var day3Midnight = Instant.parse("2026-12-30T17:00:00Z"); // 2026-12-31 00:00+07
+        var day1Update1 = Instant.parse("2026-12-29T04:00:00Z"); // 11:00+07 ngày 29/12
+        var day1Update2 = Instant.parse("2026-12-29T09:00:00Z"); // 16:00+07 ngày 29/12
+        var day2Midnight = Instant.parse("2026-12-29T17:00:00Z"); // 00:00+07 ngày 30/12
+        var day2Update = Instant.parse("2026-12-30T03:00:00Z"); // 10:00+07 ngày 30/12
+        var day3Midnight = Instant.parse("2026-12-30T17:00:00Z"); // 00:00+07 ngày 31/12
 
         transactions.executeWithoutResult(status -> {
             priceChanges.save(new PriceChange(pid, 1L, 160_000L, manager.getId(), "Quản Lý Lịch Giá",
@@ -256,7 +287,8 @@ class ProductPricingIT {
                     day2Update, day3Midnight));
         });
 
-        // Simulate SALE T1 confirmed 10s before midnight, and T2 executing under lockProducts AFTER midnight
+        // Mô phỏng lượt SALE T1 xác nhận trước 00:00 10 giây, T2 khóa lockProducts và kiểm lại giá sau 00:00
+        testClock.set(day2Midnight.plusSeconds(30));
         Instant confirmedAtBeforeMidnight = day2Midnight.minusSeconds(10);
         var t2Snapshot = transactions.execute(status -> {
             catalogService.lockProducts(List.of(pid));
@@ -266,15 +298,15 @@ class ProductPricingIT {
         assertEquals(150_000L, t2Snapshot.unitPriceVnd());
         assertEquals(confirmedAtBeforeMidnight, t2Snapshot.asOf());
 
-        // New CART / checkout at 00:00 day 2 sees revision 2 (175.000)
+        // Giỏ hàng hoặc lượt mới từ 00:00 ngày 2 nhận revision 2 (175.000)
         assertEquals(175_000L, catalogService.getSaleProduct(pid, day2Midnight).unitPriceVnd());
-        // Day 2 afternoon still sees revision 2 (175.000), not day 3's 190.000
+        // Chiều ngày 2 vẫn dùng revision 2 (175.000), chưa áp dụng mức 190.000 của ngày 3
         assertEquals(175_000L, catalogService.getSaleProduct(pid, day3Midnight.minusMillis(1)).unitPriceVnd());
-        // Day 3 00:00 sees revision 3 (190.000)
+        // Đúng 00:00 ngày 3 áp dụng revision 3 (190.000)
         assertEquals(190_000L, catalogService.getSaleProduct(pid, day3Midnight).unitPriceVnd());
-        // T2 confirmed on day 2 crossing into day 3 still preserves day 2 price (175.000)
+        // Lượt T2 xác nhận trong ngày 2 vắt sang ngày 3 vẫn giữ đúng giá ngày 2 (175.000)
         assertEquals(175_000L, catalogService.getSaleProduct(pid, day2Midnight.plusSeconds(120)).unitPriceVnd());
-        // Product.getPrice() remains untouched at initial 150.000
+        // Product.getPrice() luôn giữ nguyên giá ban đầu 150.000
         assertEquals(150_000L, catalog.findById(pid).orElseThrow().initialPriceVnd());
     }
 
@@ -289,7 +321,7 @@ class ProductPricingIT {
         var ownerCsrf = csrfToken(get(ownerClient, "/products/" + pid + "/price").body());
         var managerCsrf = csrfToken(get(managerClient, "/products/" + pid + "/price").body());
 
-        // 1. Concurrent updates from OWNER and MANAGER serialize cleanly under ToolProduct PESSIMISTIC_WRITE lock
+        // 1. Hai cập nhật đồng thời từ OWNER và MANAGER được tuần tự hóa dưới khóa PESSIMISTIC_WRITE trên ToolProduct
         var startGate = new CountDownLatch(1);
         var pool = Executors.newFixedThreadPool(2);
         try {
@@ -310,10 +342,10 @@ class ProductPricingIT {
             pool.shutdownNow();
         }
         assertEquals(2L, priceChanges.lastRevision(pid));
-        long committedPendingPrice = priceChanges.latestPending(pid, Instant.now()).orElseThrow().getPriceVnd();
+        long committedPendingPrice = priceChanges.latestPending(pid, testClock.instant()).orElseThrow().getPriceVnd();
         assertTrue(committedPendingPrice == 520_000L || committedPendingPrice == 530_000L);
 
-        // 2. Database write failure rolls back cleanly, returns 503, and preserves existing valid pending price
+        // 2. Lỗi ghi DB rollback an toàn, trả HTTP 503 và giữ nguyên giá chờ hợp lệ trước đó
         jdbc.execute("ALTER TABLE price_change ADD CONSTRAINT it_price_rollback CHECK (price_vnd <> 777777)");
         try {
             var failed = postForm(ownerClient, "/products/" + pid + "/price",
@@ -323,9 +355,10 @@ class ProductPricingIT {
             jdbc.execute("ALTER TABLE price_change DROP CHECK it_price_rollback");
         }
         assertEquals(2L, priceChanges.lastRevision(pid));
-        assertEquals(committedPendingPrice, priceChanges.latestPending(pid, Instant.now()).orElseThrow().getPriceVnd());
+        assertEquals(committedPendingPrice,
+                priceChanges.latestPending(pid, testClock.instant()).orElseThrow().getPriceVnd());
 
-        // 3. Revoking manager's account blocks POST /products/{id}/price and leaves price_change untouched
+        // 3. Tài khoản MANAGER bị khóa/thu hồi phiên không được ghi cập nhật giá mới
         transactions.executeWithoutResult(status -> {
             users.disable(manager.getId());
             var profile = profiles.findById(manager.getId()).orElseThrow();
@@ -353,7 +386,7 @@ class ProductPricingIT {
                     "Cắt và bấm dây", fileName, "Bosch", "Mô tả test giá", "8 inch",
                     Map.of("Chất liệu", "Cr-V"), status));
             inventory.save(new UniqueInventoryItem(product, Quantity.of(10)));
-            metadata.save(new InventoryMetadata(product.getId(), LocalDateTime.now(StoreTimeConfiguration.STORE_ZONE)));
+            metadata.save(new InventoryMetadata(product.getId(), LocalDateTime.now(testClock)));
             productFixtures.add(product.getId());
             return product.getId();
         });
@@ -365,7 +398,7 @@ class ProductPricingIT {
         String phone = String.format("097%07d", PHONES.incrementAndGet());
         return transactions.execute(tx -> {
             var account = users.create(username, UnencryptedPassword.of(PASSWORD), username + "@toolstore.local", role);
-            var profile = AccountProfile.forNewAccount(account, fullName, phone, Instant.now());
+            var profile = AccountProfile.forNewAccount(account, fullName, phone, testClock.instant());
             if (!mustChangePassword) {
                 profile.completePasswordChange();
             }
@@ -418,7 +451,49 @@ class ProductPricingIT {
 
     private static String csrfToken(String html) {
         var matcher = CSRF.matcher(html);
-        assertTrue(matcher.find(), "CSRF token missing from HTML");
+        assertTrue(matcher.find(), "Thiếu CSRF token trong trang HTML");
         return matcher.group(1);
+    }
+
+    /** Cấu hình test-only cung cấp {@link TestClock} có thể điều khiển mốc thời gian qua 00:00. */
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ClockTestConfig {
+
+        @Bean
+        @Primary
+        TestClock pricingTestClock() {
+            return new TestClock(BASE_TIME, StoreTimeConfiguration.STORE_ZONE);
+        }
+    }
+
+    /** {@link Clock} kiểm thử giữ mốc {@link Instant} ổn định và cho phép dịch chuyển thời gian có kiểm soát. */
+    static final class TestClock extends Clock {
+
+        private final AtomicReference<Instant> current;
+        private final ZoneId zone;
+
+        TestClock(Instant initial, ZoneId zone) {
+            this.current = new AtomicReference<>(initial);
+            this.zone = zone;
+        }
+
+        void set(Instant instant) {
+            current.set(instant);
+        }
+
+        @Override
+        public ZoneId getZone() {
+            return zone;
+        }
+
+        @Override
+        public Clock withZone(ZoneId targetZone) {
+            return Clock.fixed(instant(), targetZone);
+        }
+
+        @Override
+        public Instant instant() {
+            return current.get();
+        }
     }
 }

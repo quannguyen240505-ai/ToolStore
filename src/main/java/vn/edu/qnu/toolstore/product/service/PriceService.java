@@ -21,6 +21,7 @@ import vn.edu.qnu.toolstore.product.dto.PriceView;
 import vn.edu.qnu.toolstore.product.repository.PriceChangeRepository;
 import vn.edu.qnu.toolstore.product.repository.ToolProductCatalog;
 
+/** Dịch vụ quản lý đặt lịch giá bán hiệu lực 00:00 ngày kế tiếp và truy xuất giá hiện hành theo thời điểm. */
 @Service
 public class PriceService {
 
@@ -59,7 +60,7 @@ public class PriceService {
     @Transactional
     public PriceView schedulePrice(ProductIdentifier pid, BigDecimal price) {
         var actor = access.requireRole(AccountRoles.MANAGER);
-        // Lock order: Account (ACC) -> Product (PRD).
+        // Thứ tự khóa: Account (ACC) -> Product (PRD).
         access.recheckForWrite(actor);
         if (pid == null) {
             throw new ProductNotFoundException("Không tìm thấy sản phẩm.");

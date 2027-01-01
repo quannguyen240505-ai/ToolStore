@@ -9,6 +9,7 @@ import org.springframework.data.repository.Repository;
 import org.springframework.data.repository.query.Param;
 import vn.edu.qnu.toolstore.product.domain.PriceChange;
 
+/** Repository truy xuất lịch sử {@link PriceChange} theo mốc hiệu lực và revision. */
 public interface PriceChangeRepository extends Repository<PriceChange, UUID> {
 
     Optional<PriceChange> findFirstByProductIdAndEffectiveAtLessThanEqualOrderByEffectiveAtDescRevisionDesc(
