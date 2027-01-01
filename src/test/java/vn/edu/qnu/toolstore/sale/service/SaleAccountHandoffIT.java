@@ -129,6 +129,34 @@ class SaleAccountHandoffIT {
     }
 
     @Test
+    void interruptedT2RollsBackTentativeCartWriteAndKeepsAcceptedAttemptForReconciliation() throws Exception {
+        var staff = register();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            var accepted = acceptInRealSession(browser, id);
+            browser.logout();
+
+            // Kiểm chứng ranh giới rollback thật trên MySQL, chưa ghi Order/tồn trong fixture này.
+            assertThrows(IllegalStateException.class, () -> transactions.executeWithoutResult(status -> {
+                var locked = finalizer.lockAcceptedCheckout(id, accepted);
+                locked.cart().clear();
+                carts.save(locked.cart());
+                entityManager.flush();
+                throw new IllegalStateException("Lỗi kỹ thuật sau khi ghi giỏ");
+            }));
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+
+            // Đọc lại ở transaction mới: không suy diễn FAILED, không tự chạy lại T2.
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(accepted.securityVersion(), attempt.getAcceptedSecurityVersion());
+                assertEquals(id, attempts.findActive(attempt.getCartId()).orElseThrow().getAttemptId());
+            });
+        }
+    }
+
+    @Test
     void rejectsMismatchedHandoffRevokedSecurityVersionAndChangedCart() throws Exception {
         var staff = register();
         var other = register();
