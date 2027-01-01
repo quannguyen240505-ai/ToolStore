@@ -43,7 +43,7 @@ public class ProductImageStorage {
         var format = detectAndVerifyImage(content);
         if (format == null) {
             throw new ProductValidationException(
-                    Map.of("image", "Chỉ hỗ trợ ảnh định dạng PNG, JPEG, GIF hoặc WEBP hợp lệ và nguyên vẹn."));
+                    Map.of("image", "Chỉ hỗ trợ ảnh định dạng PNG, JPEG hoặc GIF hợp lệ và nguyên vẹn."));
         }
         String fileName = UUID.randomUUID() + "." + format.extension();
         Path target = resolveSafePath(fileName);
@@ -126,9 +126,6 @@ public class ProductImageStorage {
         if (format == null) {
             return null;
         }
-        if (format == ImageFormat.WEBP) {
-            return isCompleteWebp(bytes) ? format : null;
-        }
         try {
             var decoded = ImageIO.read(new ByteArrayInputStream(bytes));
             if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
@@ -138,21 +135,6 @@ public class ProductImageStorage {
         } catch (IOException ex) {
             return null;
         }
-    }
-
-    private static boolean isCompleteWebp(byte[] bytes) {
-        if (bytes.length < 20) {
-            return false;
-        }
-        long riffSize = ((bytes[4] & 0xFFL))
-                | ((bytes[5] & 0xFFL) << 8)
-                | ((bytes[6] & 0xFFL) << 16)
-                | ((bytes[7] & 0xFFL) << 24);
-        if (riffSize + 8 != bytes.length) {
-            return false;
-        }
-        String chunk = new String(bytes, 12, 4, java.nio.charset.StandardCharsets.US_ASCII);
-        return "VP8 ".equals(chunk) || "VP8L".equals(chunk) || "VP8X".equals(chunk);
     }
 
     private static ImageFormat detectImageFormat(byte[] bytes) {
@@ -173,11 +155,6 @@ public class ProductImageStorage {
                 && (bytes[4] == '7' || bytes[4] == '9') && bytes[5] == 'a') {
             return ImageFormat.GIF;
         }
-        // WEBP: RIFF....WEBP
-        if (bytes[0] == 'R' && bytes[1] == 'I' && bytes[2] == 'F' && bytes[3] == 'F'
-                && bytes[8] == 'W' && bytes[9] == 'E' && bytes[10] == 'B' && bytes[11] == 'P') {
-            return ImageFormat.WEBP;
-        }
         return null;
     }
 
@@ -192,17 +169,13 @@ public class ProductImageStorage {
         if (lower.endsWith(".gif")) {
             return MediaType.IMAGE_GIF;
         }
-        if (lower.endsWith(".webp")) {
-            return MediaType.parseMediaType("image/webp");
-        }
         return MediaType.APPLICATION_OCTET_STREAM;
     }
 
     private enum ImageFormat {
         PNG("png"),
         JPEG("jpg"),
-        GIF("gif"),
-        WEBP("webp");
+        GIF("gif");
 
         private final String extension;
 
