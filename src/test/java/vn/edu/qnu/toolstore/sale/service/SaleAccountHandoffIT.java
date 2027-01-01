@@ -16,6 +16,7 @@ import java.util.UUID;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.CyclicBarrier;
 import java.util.concurrent.atomic.AtomicReference;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.concurrent.Executors;
 import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
@@ -245,9 +246,12 @@ class SaleAccountHandoffIT {
     void failureAtEveryWriteStageRollsBackAllEffects(FailureStage stage) throws Exception {
         var staff = register();
         var product = saleProduct();
+        var secondProduct = saleProduct();
         try (var browser = new CartSaleBrowser(port)) {
             browser.login(staff.getUsername(), PASSWORD);
-            var id = open(staff, browser.sessionId(), product.getId(), product.getSku());
+            var id = open(staff, browser.sessionId(), List.of(
+                    new CheckoutLine(product.getId(), product.getSku(), 2, 125_000),
+                    new CheckoutLine(secondProduct.getId(), secondProduct.getSku(), 2, 125_000)));
             var response = operation(browser, id, pageOf(id), "confirm", stage);
             assertEquals(204, response.statusCode());
             assertEquals(stage.name(), response.headers().firstValue("X-Test-Fault-Reached").orElseThrow(),
@@ -261,12 +265,16 @@ class SaleAccountHandoffIT {
                 assertNull(attempt.getResult().getOrderId());
                 assertEquals(0L, orderCount(id));
                 assertEquals(0L, paymentCount(orderId));
-                assertEquals(5, quantityOf(product.getId()));
-                assertEquals(METADATA_BEFORE, metadata.findById(product.getId()).orElseThrow().getUpdatedAt());
                 var cart = carts.findById(attempt.getCartId()).orElseThrow();
-                assertEquals(1, cart.getVersion());
-                assertEquals(2, cart.lines().getFirst().getQuantity());
-                assertEquals(125_000L, cart.lines().getFirst().getLastSeenUnitPriceVnd());
+                assertEquals(2, cart.getVersion());
+                assertEquals(2, cart.lines().size());
+                for (var pid : List.of(product.getId(), secondProduct.getId())) {
+                    assertEquals(5, quantityOf(pid));
+                    assertEquals(METADATA_BEFORE, metadata.findById(pid).orElseThrow().getUpdatedAt());
+                    var line = cart.lines().stream().filter(item -> pid.equals(item.getProductId())).findFirst().orElseThrow();
+                    assertEquals(2, line.getQuantity());
+                    assertEquals(125_000L, line.getLastSeenUnitPriceVnd());
+                }
             });
             // Giao dịch đã biết rollback: lần xác nhận sau chỉ trả FAILED cũ.
             var replay = operation(browser, id, UUID.randomUUID(), "confirm", null);
@@ -276,6 +284,7 @@ class SaleAccountHandoffIT {
                 assertEquals(0L, orderCount(id));
                 assertEquals(0L, paymentCount(orderId));
                 assertEquals(5, quantityOf(product.getId()));
+                assertEquals(5, quantityOf(secondProduct.getId()));
             });
         }
     }
@@ -286,7 +295,7 @@ class SaleAccountHandoffIT {
         var staffA = register();
         var staffB = register();
         var product = saleProduct(2);
-        var race = new StockRace(product.getId(), new CyclicBarrier(2));
+        var race = new StockRace(product.getId(), new CyclicBarrier(2), new AtomicInteger());
         assertTrue(STOCK_RACE.compareAndSet(null, race));
         try (var a = new CartSaleBrowser(port); var b = new CartSaleBrowser(port);
                 var pool = Executors.newFixedThreadPool(2)) {
@@ -314,6 +323,7 @@ class SaleAccountHandoffIT {
             var secondResult = second.get(40, TimeUnit.SECONDS);
             assertEquals(204, firstResult.statusCode());
             assertEquals(204, secondResult.statusCode());
+            assertEquals(2, race.arrivals().get(), "Hai T2 phải thực sự gặp nhau trước khóa sản phẩm");
             assertEquals(List.of("COMPLETED", "FAILED"), java.util.stream.Stream.of(firstResult, secondResult)
                     .map(r -> r.headers().firstValue(CHECKOUT_STATE).orElseThrow()).sorted().toList());
 
@@ -403,6 +413,32 @@ class SaleAccountHandoffIT {
         }
     }
 
+    /** MC-SALE-09: caller nội bộ không được chuyển OPEN/ENDED sang FAILED. */
+    @Test
+    void markFailedRejectsOpenAndEndedWithoutWritingAnything() throws Exception {
+        var staff = register();
+        var product = saleProduct();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId(), product.getId(), product.getSku());
+            assertThrows(IllegalStateException.class, () -> finalizer.markFailed(id, "Chưa tiếp nhận T1"));
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getAcceptedSecurityVersion());
+                assertNull(attempt.getResult());
+            });
+            browser.logout();
+            assertThrows(IllegalStateException.class, () -> finalizer.markFailed(id, "Lượt đã kết thúc"));
+            assertStateAndCart(id, CheckoutState.ENDED);
+            transactions.executeWithoutResult(status -> {
+                assertEquals(0L, orderCount(id));
+                assertEquals(5, quantityOf(product.getId()));
+                assertEquals(METADATA_BEFORE, metadata.findById(product.getId()).orElseThrow().getUpdatedAt());
+            });
+        }
+    }
+
     private long orderCount(UUID id) {
         return entityManager.createQuery("select count(o) from ToolStoreOrder o where o.attemptId = :id",
                 Long.class).setParameter("id", id).getSingleResult();
@@ -425,7 +461,7 @@ class SaleAccountHandoffIT {
         return browser.postForm("/account/password", fields);
     }
 
-    private record StockRace(ProductIdentifier productId, CyclicBarrier barrier) { }
+    private record StockRace(ProductIdentifier productId, CyclicBarrier barrier, AtomicInteger arrivals) { }
 
     enum FailureStage { AFTER_ORDER_PERSIST, AFTER_PAYMENT, AFTER_COMPLETE, AFTER_METADATA, AFTER_CART, AFTER_RESULT }
 
@@ -647,15 +683,20 @@ class SaleAccountHandoffIT {
     }
 
     private UUID open(UserAccount staff, String sessionId, ProductIdentifier product, String sku) {
+        return open(staff, sessionId, List.of(new CheckoutLine(product, sku, 2, 125_000)));
+    }
+
+    private UUID open(UserAccount staff, String sessionId, List<CheckoutLine> lines) {
         return transactions.execute(status -> {
             var cart = new StaffCart(staff.getId());
-            cart.put(new CartLine(product, sku, 2, 125_000));
+            lines.forEach(line -> cart.put(new CartLine(line.getProductId(), line.getSku(),
+                    line.getQuantity(), line.getUnitPriceVnd())));
             carts.save(cart);
             var attempt = new CheckoutAttempt(cart.getCartId(), staff.getId(), sessionId, UUID.randomUUID(),
-                    Instant.parse("2026-12-31T16:59:59Z"), cart.getVersion(),
-                    List.of(new CheckoutLine(product, sku, 2, 125_000)));
+                    Instant.parse("2026-12-31T16:59:59Z"), cart.getVersion(), lines);
             attempt.selectMethod(PaymentKind.CASH);
-            attempt.apply(PaymentDecision.accepted(PaymentInfo.cash(300_000, 50_000)));
+            long total = attempt.getTotalVnd();
+            attempt.apply(PaymentDecision.accepted(PaymentInfo.cash(Math.addExact(total, 50_000), 50_000)));
             attempts.save(attempt);
             attemptIds.add(attempt.getAttemptId());
             return attempt.getAttemptId();
@@ -817,6 +858,7 @@ class SaleAccountHandoffIT {
                         && lines.stream().anyMatch(line -> line instanceof CheckoutLine item
                                 && race.productId().equals(item.getProductId()))) {
                     // Cả hai T2 đã khóa tài khoản/giỏ/lượt riêng, chưa khóa sản phẩm.
+                    race.arrivals().incrementAndGet();
                     race.barrier().await(10, TimeUnit.SECONDS);
                 }
                 var fault = T2_FAILURE.get();

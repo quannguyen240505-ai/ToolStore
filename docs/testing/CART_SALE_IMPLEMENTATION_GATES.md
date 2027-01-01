@@ -122,3 +122,40 @@ chưa lấy được file BR v1.3 gốc trên Drive ở phiên này, nên không
   E2E trên Chrome ở checkpoint này. Không coi ảnh Figma/fixture là ảnh browser của production.
 - Candidate không thay nhánh SALE atomic đang được Quân dùng để tích hợp. Chưa tạo PR, chưa merge,
   chưa chuyển Done. Chờ xác nhận ACC/PRD/INV về whitelist, lookup; chờ quy tắc simulator và kiểm chứng ORD.
+
+## Cập nhật kiểm chứng G2/G3/G4 — 02/01/2027
+
+### Evidence thực tế lần 1
+
+Checkpoint `44de08b99d5fd02824211f4c3afae97f8b1fb173`, [CI 53216120175](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53216120175):
+141 Unit + 117 MySQL Integration = **258/258 PASS**, 0 failure/error/skipped, BUILD SUCCESS.
+SaleAccountHandoffIT 19/19, TestDatabaseGuardTest 2/2, Architecture Test và CartSaleBoundaryTest đều PASS.
+Không thay code production hoặc test cũ để ép PASS.
+
+| Gate | Evidence SaleAccountHandoffIT | Phạm vi |
+|---|---|---|
+| G2 | fault AFTER_ORDER_PERSIST, AFTER_PAYMENT, AFTER_COMPLETE, AFTER_METADATA, AFTER_CART, AFTER_RESULT | Qua CheckoutService.confirm và SaleConfirmation thực, flush trước fault, đọc độc lập Order/Accountancy/tồn/metadata/giỏ/lượt; FAILED chỉ sau rollback, replay không ghi lại |
+| G3 | twoStaffCompeteForLastStockOnlyOneOrderCommits | Hai STAFF/phiên/giỏ thật; cạnh tranh 2 sản phẩm cuối, đúng 1 đơn và 1 payment entry, tồn 0, giữ giỏ bên thất bại; test cũ vẫn kiểm T1 lặp |
+| G4 | processingWithoutKnownOutcomeRemainsProcessingAcrossNewSession; committedResultCanBeRecoveredWithoutRepeatingSaleAfterSessionEnds | T1 đã nhận hoặc T2 đã commit, logout/đăng nhập lại, truy vấn thật theo chủ, không replay T2 và không đổi tồn; mô phỏng bỏ phản hồi, không giả là đã kill/restart JVM |
+
+### Củng cố cùng đợt kiểm chứng
+
+- G2 dùng giỏ hai sản phẩm cho cả sáu fault; xác minh từng dòng, tồn, timestamp metadata và version.
+- G3 đếm chính xác hai T2 gặp nhau tại barrier trước khóa sản phẩm, không dùng sleep hay suy đoán cạnh tranh.
+- G4 thêm markFailedRejectsOpenAndEndedWithoutWritingAnything (MC-SALE-09) trên MySQL.
+- Advisor/interceptor chỉ tồn tại ở ApplicationContext test và dùng ACC/session/CSRF thật của route probe, không sửa SecurityConfig, không thêm framework, không mở endpoint production. Chỉ kích hoạt fault theo ThreadLocal của test. Không chạy vào DEV, không sửa/xóa constraint.
+- Kết quả cho bản củng cố phải đọc CI tại HEAD tương ứng, không dùng số 258 của checkpoint cũ để nghiệm thu HEAD mới.
+
+### Rà soát Mapping Models to Code / OOSD
+
+| Thiết kế | Đối chiếu code | Kết luận |
+|---|---|---|
+| CART v0.2 | StaffCart sở hữu CartLine và version, list trả bản sao; CartMutationReceipt chống lặp; CartProjection dùng Salespoint Cart tạm; CartService điều phối quyền và transaction | Giữ trách nhiệm; bổ sung CartMutation, CartInspection và CartCheckoutGuard trong bản UML as-built khi tích hợp |
+| SALE v0.4 và CheckoutAttempt State Machine v0.4 | Các trạng thái OPEN, PROCESSING, ENDED, COMPLETED, FAILED; PaymentStrategy, CashStrategy, TransferStrategy; Snapshot dùng long VND, Clock | Giữ; không thêm strategy factory hay mở setter; quy tắc TransferSimulator production chờ nhóm |
+| Design Sequence Confirm v0.1 và MC-SALE-06/08/09 | SaleConfirmation điều phối T1 qua CheckoutService, T2 TransactionTemplate riêng; SaleFinalizer và SaleStockGuard khóa ACC → cart/attempt → product → stock → metadata | Giữ ranh giới; không sửa kiến trúc hoặc mở access modifier chỉ vì UML |
+| Order Integration v0.5 và Order State Machine v0.1 | ToolStoreOrder extends native Order; native OrderLine + OrderLineDetail; payOrder/completeOrder + native listener; discriminator M03 giữ schema, không gọi cancelOrder | Giữ; các ca rollback xác nhận không ghi đơn thất bại |
+| Ký pháp/kiểu trả về trong UML | StaffCartRepository.lockByOwner thực tế Optional; CartService.inspect nhận thêm Instant; InventoryStockAccess thay tên InventoryService trong sơ đồ tham chiếu; getLineDetails() thay details(); LockedPriceProduct(CheckoutLine,String); SaleFinalizer thực tế package-private cho phương thức T2; Controller MVC trả view/redirect String | Các khác biệt implementation-level cần đồng bộ khi Quân tích hợp Design Class Diagram, không phải thay đổi Business Rules. Không tự sửa giao kèo chung. |
+| Chất lượng code | Constructor injection, package theo trách nhiệm, domain đóng gói field, comment/Javadoc tiếng Việt giải thích khóa/transaction, không thêm thư viện, không ghi trực tiếp repository từ controller | Giữ các phần đạt, không refactor cơ học; cần review độc lập và kiểm UI thật trước Done. |
+
+Đối chiếu theo UMLet trong bộ hồ sơ Object Design đã có và MC v0.5 mục 6–8. Business Rules v1.3 được truy qua BR-ID trong MC/Refined Use Cases; file BR gốc chưa truy xuất được ở phiên kiểm chứng này. Không xác nhận 51 Scenario E2E từ test fixture. Còn mở: tranh chấp nhập hàng/dừng bán xen kẽ, va chạm mã order có chủ đích, crash/restart tiến trình thật và ORD lịch sử, browser production, các route/lookup/simulator chờ chốt. Chưa PR, chưa merge, chưa Done.
+
