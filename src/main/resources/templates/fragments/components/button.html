@@ -1,0 +1,3 @@
+<button xmlns:th="http://www.thymeleaf.org" th:fragment="button(label, variant, type, disabled)"
+        class="ts-button" th:classappend="${variant == 'primary' ? 'ts-button--primary' : (variant == 'danger' ? 'ts-button--danger' : (variant == 'outline' ? 'ts-button--outline' : ''))}"
+        th:type="${type == 'submit' ? 'submit' : 'button'}" th:disabled="${disabled}" th:text="${label}">Nút</button>

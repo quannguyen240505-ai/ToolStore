@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Phiếu nhập hàng',${role},'inventory',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+        <div><h1>Phiếu nhập hàng</h1><p class="ts-muted mb-0">Phiếu nháp · Chưa thay đổi tồn kho</p></div>
+        <a class="ts-button" th:href="@{/inventory/receipts/new}">Quay lại danh sách nháp</a>
+    </div>
+    <th:block th:replace="~{inventory/receipts/messages :: messages}"></th:block>
+    <div class="ts-panel d-grid gap-3">
+        <h2>Thêm sản phẩm</h2>
+        <form method="get" th:action="@{/inventory/receipts/{id}(id=${receipt.id})}" class="d-flex gap-2">
+            <input class="ts-input" name="keyword" th:value="${keyword}" aria-label="Tìm sản phẩm" placeholder="Tìm theo SKU hoặc tên">
+            <button class="ts-button text-nowrap flex-shrink-0" type="submit">Tìm kiếm</button>
+        </form>
+        <p th:if="${!#strings.isEmpty(keyword)}"
+           class="ts-muted mb-0"
+           role="status"
+           th:text="${products.isEmpty() ? 'Không tìm thấy sản phẩm đang kinh doanh.' : 'Tìm thấy ' + products.size() + ' sản phẩm đang kinh doanh.'}">
+        </p>
+        <form method="post" th:action="@{/inventory/receipts/{id}/add(id=${receipt.id})}" class="row g-2 align-items-end">
+            <div class="col-md-7">
+                <label class="ts-field__label" for="receipt-product">Sản phẩm đang kinh doanh</label>
+                <select class="ts-input" name="product" id="receipt-product" required>
+                    <option value="">Chọn sản phẩm</option>
+                    <option th:each="p : ${products}" th:selected="${products.size() == 1 and !#strings.isEmpty(keyword)}" th:value="${p.id}" th:text="${p.sku + ' — ' + p.name}"></option>
+                </select>
+            </div>
+            <div class="col-md-3">
+                <label class="ts-field__label" for="receipt-quantity">Số lượng nhập</label>
+                <input class="ts-input" id="receipt-quantity" type="number" name="quantity" min="1" max="2147483647" step="1" value="1" required>
+            </div>
+            <div class="col-md-2"><button class="ts-button ts-button--primary w-100" type="submit">Thêm</button></div>
+        </form>
+    </div>
+    <div class="ts-panel d-grid gap-3">
+        <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+            <h2>Chi tiết phiếu</h2><span class="ts-muted" th:text="|${receipt.lines.size()} sản phẩm · ${totalQuantity} đơn vị|"></span>
+        </div>
+        <p th:if="${receipt.lines.isEmpty()}" class="ts-muted">Chưa có sản phẩm. Hãy thêm ít nhất một dòng.</p>
+        <div th:unless="${receipt.lines.isEmpty()}" class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th>SKU / Sản phẩm</th><th>Số lượng nhập</th><th>Thao tác</th></tr></thead>
+                <tbody>
+                    <tr th:each="line,stat : ${receipt.lines}" th:with="p=${productMap.get(line.productId.toString())}">
+                        <td>
+                            <strong th:text="${p != null ? p.sku : line.productId.toString()}"></strong>
+                            <div th:text="${p != null ? p.name : 'Không tìm thấy sản phẩm'}"></div>
+                            <small class="text-danger" th:if="${p == null or !p.active}">Không thể nhập sản phẩm này</small>
+                        </td>
+                        <td>
+                            <form method="post" th:action="@{/inventory/receipts/{id}/update(id=${receipt.id})}" class="d-flex gap-2 align-items-center">
+                                <input type="hidden" name="product" th:value="${line.productId}">
+                                <input class="ts-input" type="number" min="1" max="2147483647" step="1" required name="quantity" th:value="${line.quantity}" aria-label="Số lượng nhập">
+                                <button class="ts-button" type="submit" th:disabled="${p == null or !p.active}">Lưu</button>
+                            </form>
+                        </td>
+                        <td><form method="post" th:action="@{/inventory/receipts/{id}/remove(id=${receipt.id})}">
+                            <input type="hidden" name="product" th:value="${line.productId}">
+                            <button class="ts-button" type="submit">Xóa</button>
+                        </form></td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <form class="d-grid gap-2" method="post" th:action="@{/inventory/receipts/{id}/note(id=${receipt.id})}">
+            <label class="ts-field__label" for="receipt-note">Ghi chú chung (tùy chọn)</label>
+            <textarea class="ts-input" id="receipt-note" name="note" rows="3" maxlength="255" th:text="${receipt.note}"></textarea>
+            <div class="d-flex align-items-center flex-wrap gap-2"><button type="submit" class="ts-button">Lưu ghi chú</button><small class="ts-muted">Lưu ghi chú và số lượng đã sửa trước khi xác nhận.</small></div>
+        </form>
+    </div>
+    <div class="d-flex justify-content-between flex-wrap gap-2">
+        <button class="ts-button" type="button" data-bs-toggle="modal" data-bs-target="#cancel-receipt">Hủy phiếu nháp</button>
+        <button class="ts-button ts-button--primary" type="button" data-bs-toggle="modal" data-bs-target="#confirm-receipt"
+                th:disabled="${receipt.lines.isEmpty()}">Xác nhận nhập hàng</button>
+    </div>
+    <div th:replace="~{fragments/components/modal :: contentModal('confirm-receipt','Xác nhận nhập hàng',
+        ~{inventory/receipts/receipt-actions :: confirmation(${receipt.lines.size()},${totalQuantity})},
+        ~{inventory/receipts/receipt-actions :: confirm(${receipt.id})},'Quay lại')}"></div>
+    <div th:replace="~{fragments/components/modal :: modal('cancel-receipt','Hủy phiếu nháp',
+        'Phiếu nháp sẽ bị xóa, số lượng tồn không thay đổi.',~{inventory/receipts/receipt-actions :: cancel(${receipt.id})})}"></div>
+</section>
+</body>
+</html>

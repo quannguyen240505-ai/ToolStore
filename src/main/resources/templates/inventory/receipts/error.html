@@ -1,0 +1,10 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org" th:replace="~{layouts/auth :: layout('Phiếu nhập hàng', ~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <h2>Không thể xử lý phiếu nhập</h2>
+    <div th:replace="~{fragments/components/alert :: alert(${message},'danger')}"></div>
+    <a class="ts-button ts-button--primary" th:href="@{${retryUrl ?: '/inventory/receipts'}}">Quay lại kiểm tra</a>
+</section>
+</body>
+</html>

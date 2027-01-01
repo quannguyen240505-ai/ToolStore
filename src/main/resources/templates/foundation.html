@@ -1,18 +1,60 @@
 <!doctype html>
-<html lang="vi" xmlns:th="http://www.thymeleaf.org">
-<head>
-    <meta charset="utf-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>ToolStore — Project Foundation</title>
-    <link rel="stylesheet" th:href="@{/webjars/bootstrap/5.3.8/css/bootstrap.min.css}">
-    <link rel="stylesheet" th:href="@{/css/foundation.css}">
-</head>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Nền tảng ứng dụng','MANAGER','',null,null,true,~{},~{::content})}">
 <body>
-<main class="shadow-sm">
-    <header>ToolStore</header>
-    <h1>Nền tảng ứng dụng</h1>
-    <p>Spring Boot · Salespoint · MySQL</p>
-    <p>Chưa mở các chức năng nghiệp vụ. Đây là trang kiểm tra khởi động dành cho môi trường phát triển.</p>
-</main>
+<div th:fragment="content" class="ts-preview">
+    <div>
+        <h1>Nền tảng ứng dụng</h1>
+        <p class="ts-muted mb-0">Kiểm tra giao diện dùng chung · Design System v0.4</p>
+        <a class="ts-button ts-button--primary mt-3" th:href="@{/login}">Đăng nhập</a>
+    </div>
+    <div th:replace="~{fragments/components/alert :: alert('Chưa mở các chức năng nghiệp vụ. Đây là trang kiểm tra dành cho môi trường phát triển.', 'warning')}"></div>
+    <div class="ts-preview__grid">
+        <section class="ts-panel">
+            <h2>Nút thao tác</h2>
+            <div class="ts-preview__actions">
+                <button th:replace="~{fragments/components/button :: button('Lưu','primary','button',false)}"></button>
+                <button th:replace="~{fragments/components/button :: button('Quay lại','outline','button',false)}"></button>
+                <button th:replace="~{fragments/components/button :: button('Xóa','danger','button',false)}"></button>
+                <button th:replace="~{fragments/components/button :: button('Chưa khả dụng','primary','button',true)}"></button>
+            </div>
+            <h2 class="mt-4">Trường nhập liệu</h2>
+            <div th:replace="~{fragments/components/input :: field('sample-input','Tên sản phẩm','sample','text','','Nhập tên sản phẩm',null,false,false)}"></div>
+            <div class="mt-3">
+                <div th:replace="~{fragments/components/input :: field('sample-invalid','Mã sản phẩm','sample-code','text','','Nhập mã','Vui lòng nhập mã sản phẩm.',true,false)}"></div>
+            </div>
+        </section>
+        <section class="ts-panel">
+            <h2>Trạng thái hiển thị</h2>
+            <div class="ts-preview__actions mb-3">
+                <span th:replace="~{fragments/components/badge :: badge('Đang kinh doanh','success')}"></span>
+                <span th:replace="~{fragments/components/badge :: badge('Sắp hết hàng','warning')}"></span>
+                <span th:replace="~{fragments/components/badge :: badge('Hết hàng','danger')}"></span>
+                <span th:replace="~{fragments/components/badge :: badge('Ngừng kinh doanh','neutral')}"></span>
+            </div>
+            <div th:replace="~{fragments/components/alert :: alert('Thao tác thành công.','success')}"></div>
+            <div th:replace="~{fragments/components/alert :: alert('Không thể hoàn tất thao tác.','danger')}"></div>
+            <p class="ts-total mb-0">325.000 đ</p>
+        </section>
+    </div>
+    <section class="ts-panel">
+        <h2>Bảng dữ liệu</h2>
+        <div class="d-flex flex-wrap gap-2 justify-content-between align-items-center mb-3">
+            <div th:replace="~{fragments/components/search :: search('sample-search','q','Tìm sản phẩm','Tìm mã hoặc tên sản phẩm…','')}"></div>
+            <button class="ts-button ts-button--outline" type="button" data-bs-toggle="modal" data-bs-target="#sample-modal">Xem mẫu Dialog</button>
+        </div>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead><tr><th scope="col">Mã sản phẩm</th><th scope="col">Tên sản phẩm</th><th scope="col">Trạng thái</th></tr></thead>
+                <tbody><tr><td colspan="3"><div th:replace="~{fragments/components/empty-state :: empty('Chưa có dữ liệu','Dữ liệu nghiệp vụ sẽ hiển thị khi phân hệ được triển khai.')}"></div></td></tr></tbody>
+            </table>
+        </div>
+        <div th:replace="~{fragments/components/pagination :: pagination(1,1,null,null)}"></div>
+    </section>
+    <div th:replace="~{fragments/components/modal :: modal('sample-modal','Xác nhận thao tác','Đây là Dialog minh họa; không thay đổi dữ liệu.',~{foundation :: sampleActions})}"></div>
+</div>
+<th:block th:fragment="sampleActions">
+        <button type="button" class="ts-button ts-button--primary" data-bs-dismiss="modal">Xác nhận</button>
+</th:block>
 </body>
 </html>

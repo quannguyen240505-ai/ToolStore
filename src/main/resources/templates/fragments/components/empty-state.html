@@ -1,0 +1,5 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="empty(title, message)" class="ts-empty">
+    <span class="ts-empty__icon"><svg th:replace="~{fragments/components/icon :: icon('empty')}"></svg></span>
+    <strong th:text="${title}"></strong>
+    <span th:text="${message}"></span>
+</div>

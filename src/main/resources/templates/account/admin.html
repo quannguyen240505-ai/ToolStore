@@ -1,0 +1,55 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Quản lý tài khoản nội bộ', 'OWNER', 'account', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <div th:attr="inert=${dialog != null ? 'inert' : null}">
+        <div class="d-flex flex-wrap gap-3 align-items-start justify-content-between mb-4">
+            <div>
+                <h1>Quản lý tài khoản nội bộ</h1>
+                <p class="ts-muted mb-0">Quản lý thông tin, vai trò và trạng thái MANAGER/STAFF.</p>
+            </div>
+            <a class="ts-button ts-button--primary" th:href="@{/account(dialog='create')}">Tạo tài khoản</a>
+        </div>
+        <div th:if="${message}" class="mb-3"
+             th:insert="~{fragments/components/alert :: alert(${message}, 'success')}"></div>
+        <div th:if="${problem}" class="mb-3"
+             th:insert="~{fragments/components/alert :: alert(${problem}, 'danger')}"></div>
+        <div class="ts-panel">
+            <div th:if="${rows.isEmpty()}"
+                 th:insert="~{fragments/components/empty-state :: empty('Chưa có tài khoản nội bộ', 'Tạo tài khoản để cấp quyền cho nhân viên.')}"></div>
+            <div th:unless="${rows.isEmpty()}" class="ts-table-wrap">
+                <table class="ts-table">
+                    <thead>
+                    <tr>
+                        <th scope="col">Tài khoản</th>
+                        <th scope="col">Liên hệ</th>
+                        <th scope="col">Vai trò</th>
+                        <th scope="col">Trạng thái</th>
+                        <th scope="col">Ngày tạo</th>
+                        <th scope="col">Thao tác</th>
+                    </tr>
+                    </thead>
+                    <tbody>
+                    <tr th:each="row : ${rows}">
+                        <td><strong th:text="${row.fullName}"></strong><div class="ts-muted" th:text="${row.username}"></div></td>
+                        <td><div th:text="${row.email}"></div><div class="ts-muted" th:text="${row.phone}"></div></td>
+                        <td th:text="${row.role.name}"></td>
+                        <td>
+                            <span th:replace="~{fragments/components/badge :: badge(${row.enabled ? 'Hoạt động' : 'Đã khóa'}, ${row.enabled ? 'success' : 'danger'})}"></span>
+                            <div th:if="${row.mustChangePassword}" class="ts-muted">Cần đổi mật khẩu tạm</div>
+                        </td>
+                        <td th:text="${#temporals.format(row.createdAt, 'dd/MM/yyyy HH:mm', 'Asia/Ho_Chi_Minh')}"></td>
+                        <td><a class="ts-button ts-button--secondary" th:href="@{/account/{id}/manage(id=${row.id})}"
+                               th:aria-label="|Quản lý ${row.username}|">Quản lý</a></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </div>
+            <p class="ts-muted mb-0 mt-3" th:text="|Hiển thị ${rows.size()} tài khoản|"></p>
+        </div>
+    </div>
+    <th:block th:if="${dialog != null}" th:insert="~{account/admin-dialog :: dialog}"></th:block>
+</section>
+</body>
+</html>

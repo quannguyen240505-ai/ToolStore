@@ -11,7 +11,7 @@ permissions:
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 25
     steps:
       - uses: actions/checkout@v5
@@ -23,7 +23,7 @@ jobs:
       - name: Install MySQL native runtime libraries
         run: |
           sudo apt-get update
-          sudo apt-get install -y libaio1t64 libnuma1
+          sudo apt-get install -y libaio1 libnuma1 libncurses5 libtinfo5
       - name: Build, unit test and MySQL integration test
         run: bash scripts/ci-mysql.sh
       - name: Publish executable JAR

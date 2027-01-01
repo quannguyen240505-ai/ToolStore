@@ -1,0 +1,10 @@
+<nav xmlns:th="http://www.thymeleaf.org" th:fragment="pagination(current, total, previousUrl, nextUrl)" class="ts-pagination" aria-label="Phân trang">
+    <span class="ts-caption" th:text="|Trang ${current} / ${total}|"></span>
+    <div class="ts-pagination__pages">
+        <a th:if="${previousUrl != null}" th:href="@{${previousUrl}}" class="ts-page-button" aria-label="Trang trước">‹</a>
+        <span th:unless="${previousUrl != null}" class="ts-page-button" aria-disabled="true" aria-label="Trang trước">‹</span>
+        <span class="ts-page-button" aria-current="page" th:text="${current}"></span>
+        <a th:if="${nextUrl != null}" th:href="@{${nextUrl}}" class="ts-page-button" aria-label="Trang sau">›</a>
+        <span th:unless="${nextUrl != null}" class="ts-page-button" aria-disabled="true" aria-label="Trang sau">›</span>
+    </div>
+</nav>

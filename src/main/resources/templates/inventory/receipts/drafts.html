@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Nhập hàng',${role},'inventory',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><h1>Nhập hàng</h1><p class="ts-muted mb-0">Tạo phiếu mới hoặc tiếp tục phiếu nháp.</p></div>
+        <form method="post" th:action="@{/inventory/receipts}">
+            <button class="ts-button ts-button--primary" type="submit">+ Tạo phiếu nhập</button>
+        </form>
+    </div>
+    <th:block th:replace="~{inventory/receipts/messages :: messages}"></th:block>
+    <section class="ts-card ts-panel">
+        <h2>Phiếu nháp</h2>
+        <p th:if="${drafts.isEmpty()}" class="ts-muted">Chưa có phiếu nháp.</p>
+        <div class="ts-table-wrap" th:unless="${drafts.isEmpty()}">
+            <table class="ts-table"><thead><tr><th>Người lập</th><th>Số sản phẩm</th><th>Ghi chú</th><th>Thao tác</th></tr></thead>
+                <tbody><tr th:each="draft : ${drafts}">
+                    <td th:text="${draft.enteredByName ?: draft.enteredBy.toString()}"></td>
+                    <td th:text="${draft.lines.size()}"></td><td th:text="${draft.note ?: '—'}"></td>
+                    <td><a class="ts-button" th:href="@{/inventory/receipts/{id}(id=${draft.id})}">Tiếp tục</a></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </section>
+    <div><a class="ts-button" th:href="@{/inventory}">Về tồn kho</a>
+        <a class="ts-button" th:href="@{/inventory/receipts}">Lịch sử nhập hàng</a></div>
+</section>
+</body>
+</html>

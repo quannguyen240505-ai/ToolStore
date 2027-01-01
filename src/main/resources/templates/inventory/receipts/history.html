@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Lịch sử nhập hàng',${role},'receipts',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-2">
+        <div><h1>Lịch sử nhập hàng</h1><p class="ts-muted mb-0">Tra cứu các phiếu đã hoàn tất.</p></div>
+        <a class="ts-button ts-button--primary" th:href="@{/inventory/receipts/new}">+ Nhập hàng</a>
+    </div>
+    <section class="ts-panel d-grid gap-3">
+        <form method="get" th:action="@{/inventory/receipts}" class="row g-2 align-items-end">
+            <div class="col-md-8">
+                <label class="ts-field__label" for="history-product">Lọc theo sản phẩm</label>
+                <select name="product" class="ts-input" id="history-product">
+                    <option value="">Tất cả sản phẩm</option>
+                    <option th:each="p : ${products}" th:value="${p.id}" th:selected="${p.id.toString() == selectedProduct}"
+                            th:text="${p.sku + ' — ' + p.name + (p.active ? '' : ' (Ngừng kinh doanh)')}"></option>
+                </select>
+            </div>
+            <div class="col-md-4 d-flex gap-2"><button class="ts-button ts-button--primary" type="submit">Tra cứu</button>
+                <a class="ts-button" th:href="@{/inventory/receipts}">Bỏ lọc</a></div>
+        </form>
+        <p th:if="${receipts.isEmpty()}" class="ts-muted">Không tìm thấy phiếu nhập phù hợp.</p>
+        <div class="ts-table-wrap" th:unless="${receipts.isEmpty()}">
+            <table class="ts-table"><thead><tr><th>Mã phiếu</th><th>Người nhập</th><th>Thời điểm</th><th>Số sản phẩm</th><th>Thao tác</th></tr></thead>
+                <tbody><tr th:each="r : ${receipts}">
+                    <td th:text="${r.receiptCode}"></td><td th:text="${r.enteredByName ?: r.enteredBy.toString()}"></td>
+                    <td th:text="${#temporals.format(r.receivedAt,'dd/MM/yyyy HH:mm')}"></td><td th:text="${r.lines.size()}"></td>
+                    <td><a class="ts-button" th:href="@{/inventory/receipts/{id}(id=${r.id})}">Chi tiết</a></td>
+                </tr></tbody>
+            </table>
+        </div>
+    </section>
+</section>
+</body>
+</html>

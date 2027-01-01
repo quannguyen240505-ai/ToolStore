@@ -1,4 +1,4 @@
--- Execute ONE TIME as MySQL administrator on your local MySQL 8.4.
+-- Execute ONE TIME as MySQL administrator on your local MySQL 8.0.45.
 -- Replace BOTH placeholders with distinct, locally generated passwords.
 -- Do not commit the filled copy. Do not use an existing Rental schema.
 CREATE DATABASE toolstore_dev CHARACTER SET utf8mb4 COLLATE utf8mb4_0900_ai_ci;

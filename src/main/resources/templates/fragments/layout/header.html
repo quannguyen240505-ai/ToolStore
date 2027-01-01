@@ -1,0 +1,16 @@
+<header xmlns:th="http://www.thymeleaf.org" class="ts-header" th:fragment="header(title, role, userName, preview)">
+    <nav class="ts-header__breadcrumb" aria-label="Vị trí hiện tại">
+        <strong aria-current="page" th:text="${title}">ToolStore</strong>
+    </nav>
+    <div class="ts-header__user">
+        <div>
+            <strong th:text="${preview ? 'Chưa đăng nhập' : userName}"></strong>
+            <div class="ts-caption" th:text="${preview ? 'Môi trường phát triển' : (role == 'OWNER' ? 'Chủ cửa hàng' : (role == 'MANAGER' ? 'Quản lý' : (role == 'STAFF' ? 'Nhân viên bán hàng' : '')))}"></div>
+        </div>
+        <span class="ts-header__avatar" aria-hidden="true">
+            <span th:if="${!preview and userName != null and !userName.isBlank()}"
+                  th:text="${#strings.toUpperCase(#strings.substring(userName,0,1))}"></span>
+            <span th:if="${preview or userName == null or userName.isBlank()}"><svg th:replace="~{fragments/components/icon :: icon('users')}"></svg></span>
+        </span>
+    </div>
+</header>

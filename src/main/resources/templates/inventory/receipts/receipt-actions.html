@@ -1,0 +1,12 @@
+<th:block xmlns:th="http://www.thymeleaf.org" th:fragment="confirmation(count,total)">
+    <p th:text="|${count} sản phẩm, tổng ${total} đơn vị.|"></p>
+    <p class="mb-0">Phiếu hoàn tất không thể sửa hoặc xóa.</p>
+</th:block>
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="confirm(id)" method="post"
+      th:action="@{/inventory/receipts/{id}/confirm(id=${id})}">
+    <button class="ts-button ts-button--primary" type="submit">Xác nhận</button>
+</form>
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="cancel(id)" method="post"
+      th:action="@{/inventory/receipts/{id}/cancel(id=${id})}">
+    <button class="ts-button ts-button--danger" type="submit">Hủy phiếu</button>
+</form>
