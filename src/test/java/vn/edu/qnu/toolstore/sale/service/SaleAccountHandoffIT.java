@@ -5,12 +5,16 @@ import static org.junit.jupiter.api.Assertions.*;
 import jakarta.persistence.EntityManager;
 import jakarta.servlet.http.HttpServletRequest;
 import jakarta.servlet.http.HttpServletResponse;
+import java.net.http.HttpResponse;
 import java.time.Instant;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.regex.Pattern;
 import java.util.UUID;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -45,6 +49,7 @@ import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutLine;
+import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutState;
 import vn.edu.qnu.toolstore.sale.domain.PaymentDecision;
 import vn.edu.qnu.toolstore.sale.domain.PaymentInfo;
@@ -59,7 +64,8 @@ import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 class SaleAccountHandoffIT {
 
     private static final String PASSWORD = "local-sale-handoff";
-    private static final String ACCEPT_REQUEST = "X-Test-Accept-Checkout";
+    private static final String FIRST_ACCEPTED = "X-Test-First-Accepted";
+    private static final String CHECKOUT_STATE = "X-Test-Checkout-State";
     private final List<UserAccountIdentifier> accounts = new ArrayList<>();
     private final List<UUID> attemptIds = new ArrayList<>();
 
@@ -308,9 +314,119 @@ class SaleAccountHandoffIT {
         });
     }
 
+    @Test
+    void concurrentConfirmAcceptsExactlyOneAndReplayAfterLoginDoesNotStartAnotherT2() throws Exception {
+        var staff = register();
+        try (var browser = new CartSaleBrowser(port); var next = new CartSaleBrowser(port);
+                var pool = Executors.newFixedThreadPool(2)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            UUID page = pageOf(id);
+            var start = new CountDownLatch(1);
+            var first = pool.submit(() -> {
+                start.await();
+                return confirm(browser, id, page);
+            });
+            var second = pool.submit(() -> {
+                start.await();
+                return confirm(browser, id, page);
+            });
+            start.countDown();
+            var a = first.get(40, TimeUnit.SECONDS);
+            var b = second.get(40, TimeUnit.SECONDS);
+            assertEquals(204, a.statusCode());
+            assertEquals(204, b.statusCode());
+            assertEquals("PROCESSING", a.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            assertEquals("PROCESSING", b.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            assertEquals(List.of("false", "true"), java.util.stream.Stream.of(a, b)
+                    .map(response -> response.headers().firstValue(FIRST_ACCEPTED).orElseThrow())
+                    .sorted().toList());
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+
+            browser.logout();
+            next.login(staff.getUsername(), PASSWORD);
+            var replay = confirm(next, id, UUID.randomUUID());
+            assertEquals(204, replay.statusCode());
+            assertEquals("false", replay.headers().firstValue(FIRST_ACCEPTED).orElseThrow());
+            assertEquals("PROCESSING", replay.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+        }
+    }
+
+    @Test
+    void firstAcceptanceRejectsOtherOwnerWrongPageAndWrongSession() throws Exception {
+        var staff = register();
+        var other = register();
+        try (var browser = new CartSaleBrowser(port); var foreign = new CartSaleBrowser(port);
+                var next = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            UUID page = pageOf(id);
+            foreign.login(other.getUsername(), PASSWORD);
+            next.login(staff.getUsername(), PASSWORD);
+            assertEquals(403, confirm(foreign, id, page).statusCode());
+            assertEquals(403, confirm(browser, id, UUID.randomUUID()).statusCode());
+            assertEquals(403, confirm(next, id, page).statusCode());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getAcceptedSecurityVersion());
+                assertNotNull(attempt.getPayment());
+            });
+            acceptInRealSession(browser, id);
+            assertStateAndCart(id, CheckoutState.PROCESSING);
+        }
+    }
+
+    @Test
+    void firstAcceptanceRejectsMissingPaymentAndChangedCartWithoutConsumingAttempt() throws Exception {
+        var staff = register();
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            UUID id = open(staff, browser.sessionId());
+            UUID page = pageOf(id);
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.lockById(id);
+                attempt.selectMethod(PaymentKind.BANK_TRANSFER);
+                attempts.save(attempt);
+            });
+            assertEquals(409, confirm(browser, id, page).statusCode());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.lockById(id);
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getAcceptedSecurityVersion());
+                attempt.selectMethod(PaymentKind.CASH);
+                attempt.apply(PaymentDecision.accepted(PaymentInfo.cash(300_000, 50_000)));
+                attempts.save(attempt);
+            });
+            transactions.executeWithoutResult(status -> {
+                var cart = carts.lockByOwner(staff.getId()).orElseThrow();
+                cart.put(cart.lines().getFirst());
+                carts.save(cart);
+            });
+            assertEquals(409, confirm(browser, id, page).statusCode());
+            transactions.executeWithoutResult(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(CheckoutState.OPEN, attempt.getState());
+                assertNull(attempt.getAcceptedSecurityVersion());
+                assertNull(attempt.getResult());
+                assertEquals(2, carts.findById(attempt.getCartId()).orElseThrow().getVersion());
+            });
+        }
+    }
+
+    private UUID pageOf(UUID id) {
+        return transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+    }
+
+    private HttpResponse<String> confirm(CartSaleBrowser browser, UUID id, UUID page) throws Exception {
+        return browser.postForm("/account/password", Map.of("testAccept", id.toString(), "testPage", page.toString()));
+    }
+
     private AccountContext acceptInRealSession(CartSaleBrowser browser, UUID id) throws Exception {
-        var result = browser.probe(ACCEPT_REQUEST, id.toString());
-        assertEquals(200, result.statusCode());
+        var result = confirm(browser, id, pageOf(id));
+        assertEquals(204, result.statusCode());
+        assertEquals("true", result.headers().firstValue(FIRST_ACCEPTED).orElseThrow());
         return transactions.execute(status -> {
             var attempt = attempts.findById(id).orElseThrow();
             assertEquals(CheckoutState.PROCESSING, attempt.getState());
@@ -320,36 +436,42 @@ class SaleAccountHandoffIT {
         });
     }
 
-    // Fixture T1 tại boundary đã giữ giá: sử dụng ACC và DB thật, không phải
-    // implementation confirm() hoàn chỉnh; chưa tạo Order hoặc thay đổi tồn.
+    // Adapter HTTP chỉ trong test: gọi T1 production qua Spring proxy với ACC/session/CSRF thật.
+    // Không đăng ký endpoint xác nhận khi T2 chưa đủ dependency.
     @TestConfiguration(proxyBeanMethods = false)
     static class T1Probe {
 
         @Bean
-        WebMvcConfigurer t1Probe(AccountAccessService access, StaffCartRepository carts,
-                CheckoutAttemptRepository attempts, TransactionTemplate transactions) {
+        WebMvcConfigurer t1Probe(AccountAccessService access, CheckoutService checkout) {
             return new WebMvcConfigurer() {
                 @Override
                 public void addInterceptors(InterceptorRegistry registry) {
                     registry.addInterceptor(new HandlerInterceptor() {
                         @Override
                         public boolean preHandle(HttpServletRequest request, HttpServletResponse response,
-                                Object handler) throws Exception {
-                            String id = request.getHeader(ACCEPT_REQUEST);
-                            if (id == null) return true;
-                            var current = access.requireRole(AccountRoles.STAFF);
-                            transactions.executeWithoutResult(status -> {
-                                access.recheckForWrite(current);
-                                var cart = carts.lockByOwner(current.id()).orElseThrow();
-                                var attempt = attempts.lockById(UUID.fromString(id));
-                                assertEquals(cart.getCartId(), attempt.getCartId());
-                                assertEquals(current.id(), attempt.getOwnerId());
-                                assertEquals(request.getSession(false).getId(), attempt.getSessionId());
-                                assertEquals(cart.getVersion(), attempt.getConfirmedCartVersion());
-                                attempt.accept(current.securityVersion());
-                                attempts.save(attempt);
-                            });
-                            return true;
+                                Object handler) {
+                            String id = request.getParameter("testAccept");
+                            if (!"POST".equals(request.getMethod()) || id == null) return true;
+                            try {
+                                var current = access.requireRole(AccountRoles.STAFF);
+                                var page = new CheckoutPage(request.getSession(false).getId(),
+                                        UUID.fromString(request.getParameter("testPage")));
+                                var accepted = checkout.acceptForFinalization(current, page, UUID.fromString(id));
+                                if (accepted.acceptedContext() != null) {
+                                    assertNotSame(current, accepted.acceptedContext());
+                                    assertEquals(current.id(), accepted.acceptedContext().id());
+                                    assertEquals(current.securityVersion(), accepted.acceptedContext().securityVersion());
+                                    assertEquals(current.fullName(), accepted.acceptedContext().fullName());
+                                }
+                                response.setHeader(FIRST_ACCEPTED, Boolean.toString(accepted.acceptedContext() != null));
+                                response.setHeader(CHECKOUT_STATE, accepted.result().getState().name());
+                                response.setStatus(204);
+                            } catch (AccessDeniedException ex) {
+                                response.setStatus(403);
+                            } catch (IllegalStateException ex) {
+                                response.setStatus(409);
+                            }
+                            return false;
                         }
                     }).addPathPatterns("/account/password");
                 }

@@ -15,6 +15,7 @@ import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.edu.qnu.toolstore.account.AccountAccessService;
 import vn.edu.qnu.toolstore.account.AccountContext;
 import vn.edu.qnu.toolstore.account.domain.AccountRoles;
+import vn.edu.qnu.toolstore.cart.domain.StaffCart;
 import vn.edu.qnu.toolstore.cart.repository.StaffCartRepository;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutPage;
@@ -50,20 +51,68 @@ public class CheckoutService {
     // Không lộ sự tồn tại của lượt nếu request không đúng chủ.
     @Transactional(readOnly = true)
     public SaleResult result(AccountContext ctx, UUID id) {
-        var current = access.requireRole(AccountRoles.STAFF);
-        if (ctx == null || !current.id().equals(ctx.id())
-                || !current.role().equals(ctx.role())
-                || current.securityVersion() != ctx.securityVersion() || ctx.mustChangePassword()) {
-            throw new AccessDeniedException("Không có quyền tra cứu lượt thanh toán");
-        }
+        var current = requireCurrentStaff(ctx);
         var attempt = attempts.findById(Objects.requireNonNull(id))
                 .filter(candidate -> current.id().equals(candidate.getOwnerId()))
                 .orElseThrow(() -> new AccessDeniedException("Không có quyền tra cứu lượt thanh toán"));
 
+        return storedResult(attempt);
+    }
+
+    private static SaleResult storedResult(CheckoutAttempt attempt) {
         return switch (attempt.getState()) {
             case COMPLETED, FAILED -> Objects.requireNonNull(attempt.getResult(), "Thiếu kết quả đã lưu");
             case OPEN, PROCESSING, ENDED -> SaleResult.status(attempt.getAttemptId(), attempt.getState());
         };
+    }
+
+    /**
+     * Bước T1 của MC-SALE-06. Caller gọi qua Spring proxy, chỉ chuyển sang T2
+     * sau khi phương thức trả về (transaction đã commit). Không tự gọi từ cùng bean.
+     * Chỉ lời gọi tiếp nhận lần đầu nhận context nội bộ để bàn giao T2.
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    Acceptance acceptForFinalization(AccountContext ctx, CheckoutPage page, UUID id) {
+        var locked = lockOwnedAttempt(ctx, id);
+        var attempt = locked.attempt();
+        if (attempt.getState() == CheckoutState.ENDED) {
+            throw new IllegalStateException("Lượt thanh toán đã kết thúc");
+        }
+        if (attempt.getState() != CheckoutState.OPEN) {
+            return new Acceptance(storedResult(attempt), null);
+        }
+        requireOpenPage(attempt, page);
+        verifyCartSnapshot(locked.cart(), attempt);
+        attempt.accept(locked.current().securityVersion());
+        attempts.save(attempt);
+        var current = locked.current();
+        // Không mang session HTTP sang T2. T2 sẽ lấy fullName hiện hành dưới khóa ACC.
+        var accepted = new AccountContext(current.id(), current.fullName(), AccountRoles.STAFF,
+                current.securityVersion(), false);
+        return new Acceptance(storedResult(attempt), accepted);
+    }
+
+    private static void verifyCartSnapshot(StaffCart cart, CheckoutAttempt attempt) {
+        var lines = cart.lines();
+        var snapshot = attempt.lines();
+        if (cart.getVersion() != attempt.getConfirmedCartVersion() || lines.size() != snapshot.size()
+                || lines.isEmpty() || snapshot.stream().anyMatch(item -> lines.stream().noneMatch(line ->
+                        line.getProductId().equals(item.getProductId())
+                                && line.getSku().equals(item.getSku())
+                                && line.getQuantity() == item.getQuantity()))) {
+            throw new IllegalStateException("Giỏ không còn khớp snapshot đã xác nhận");
+        }
+        // Giá snapshot đã giữ; không lấy giá từ giỏ hay danh mục ở T1.
+        long total = 0;
+        for (var line : snapshot) {
+            total = Math.addExact(total, line.lineTotalVnd());
+        }
+        if (total != attempt.getTotalVnd()) {
+            throw new IllegalStateException("Tổng snapshot không nhất quán");
+        }
+    }
+
+    record Acceptance(SaleResult result, AccountContext acceptedContext) {
     }
 
     /** MC-SALE-03: cập nhật trên snapshot OPEN, chỉ lựa chọn strategy ở server. */
@@ -106,24 +155,42 @@ public class CheckoutService {
         attempts.save(attempt);
     }
 
-    // Dùng context mới từ phiên hiện hành, tuyệt đối không dùng context T2 cho thao tác HTTP.
-    private CheckoutAttempt lockPageAttempt(AccountContext ctx, CheckoutPage page, UUID id) {
+    // Context HTTP luôn được lấy lại từ ACC; không dùng context nội bộ T2 để thao tác.
+    private AccountContext requireCurrentStaff(AccountContext ctx) {
         var current = access.requireRole(AccountRoles.STAFF);
-        if (ctx == null || page == null || !current.id().equals(ctx.id())
+        if (ctx == null || !AccountRoles.STAFF.equals(current.role()) || !current.id().equals(ctx.id())
                 || !current.role().equals(ctx.role()) || current.securityVersion() != ctx.securityVersion()
-                || ctx.mustChangePassword() || !page.sessionId().equals(currentSessionId())) {
+                || ctx.mustChangePassword()) {
             throw new AccessDeniedException("Không có quyền thao tác lượt thanh toán");
         }
+        return current;
+    }
 
+    private LockedAttempt lockOwnedAttempt(AccountContext ctx, UUID id) {
+        var current = requireCurrentStaff(ctx);
+        // Tất cả thao tác ghi tuân theo khóa tài khoản → giỏ → lượt.
         access.recheckForWrite(current);
         var candidate = attempts.findById(Objects.requireNonNull(id))
                 .filter(value -> current.id().equals(value.getOwnerId()))
                 .orElseThrow(() -> new AccessDeniedException("Không có quyền thao tác lượt thanh toán"));
         var cartId = candidate.getCartId();
-        carts.lockByOwner(current.id()).filter(value -> cartId.equals(value.getCartId()))
+        var cart = carts.lockByOwner(current.id()).filter(value -> cartId.equals(value.getCartId()))
                 .orElseThrow(() -> new IllegalStateException("Không tìm thấy giỏ của lượt thanh toán"));
         var attempt = attempts.lockById(id);
-        if (!current.id().equals(attempt.getOwnerId()) || !cartId.equals(attempt.getCartId())
+        if (!current.id().equals(attempt.getOwnerId()) || !cartId.equals(attempt.getCartId())) {
+            throw new AccessDeniedException("Không có quyền thao tác lượt thanh toán");
+        }
+        return new LockedAttempt(cart, attempt, current);
+    }
+
+    private CheckoutAttempt lockPageAttempt(AccountContext ctx, CheckoutPage page, UUID id) {
+        var attempt = lockOwnedAttempt(ctx, id).attempt();
+        requireOpenPage(attempt, page);
+        return attempt;
+    }
+
+    private static void requireOpenPage(CheckoutAttempt attempt, CheckoutPage page) {
+        if (page == null || !page.sessionId().equals(currentSessionId())
                 || !page.sessionId().equals(attempt.getSessionId())
                 || !page.pageId().equals(attempt.getPageId())) {
             throw new AccessDeniedException("Không có quyền thao tác lượt thanh toán");
@@ -131,7 +198,9 @@ public class CheckoutService {
         if (attempt.getState() != CheckoutState.OPEN) {
             throw new IllegalStateException("Lượt thanh toán không còn mở");
         }
-        return attempt;
+    }
+
+    private record LockedAttempt(StaffCart cart, CheckoutAttempt attempt, AccountContext current) {
     }
 
     private static String currentSessionId() {
@@ -184,3 +253,4 @@ public class CheckoutService {
     private record OpenCandidate(UUID attemptId, UUID cartId, UserAccountIdentifier ownerId) {
     }
 }
+
