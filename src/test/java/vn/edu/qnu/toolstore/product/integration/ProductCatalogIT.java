@@ -12,6 +12,7 @@ import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.Base64;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -63,9 +64,10 @@ class ProductCatalogIT {
 
     private static final String PASSWORD = "fixture-prd-password";
     private static final Pattern CSRF = Pattern.compile("name=\"_csrf\" value=\"([^\"]+)\"");
-    private static final byte[] PNG_BYTES = new byte[]{
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13,
-            0x49, 0x48, 0x44, 0x52, 0, 0, 0, 1, 0, 0, 0, 1
+    private static final byte[] PNG_BYTES = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
+    private static final byte[] TRUNCATED_PNG = new byte[]{
+            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13
     };
     private static final AtomicInteger PHONES = new AtomicInteger();
 
@@ -201,7 +203,9 @@ class ProductCatalogIT {
             assertEquals(0, inventory.findByProductIdentifier(activeId).orElseThrow()
                     .getQuantity().getAmount().intValueExact());
             assertEquals(InventoryMetadata.DEFAULT_THRESHOLD, metadata.findById(activeId).orElseThrow().getThreshold());
-            assertEquals(200, managerBrowser.getBytes("/products/" + activeId + "/image").statusCode());
+            var imageResponse = managerBrowser.getBytes("/products/" + activeId + "/image");
+            assertEquals(200, imageResponse.statusCode());
+            assertTrue(imageResponse.headers().firstValue("Cache-Control").orElse("").contains("no-store"));
 
             // Increase stock to 7 and change threshold to 3 (simulating INV activity) to verify PRD preserves them.
             transactions.executeWithoutResult(status -> {
@@ -304,6 +308,12 @@ class ProductCatalogIT {
             assertEquals(400, badPrice.statusCode());
             assertTrue(badPrice.body().contains("Giá ban đầu phải là số nguyên dương VND."));
             assertTrue(catalog.findBySkuIgnoreCase("SP-IT-99").isEmpty());
+
+            var truncatedImg = managerBrowser.postMultipart("/products",
+                    productFormFields("sp-it-cut", "Ảnh cắt", "Kìm", "Cái", "Cắt", "50000", "ACTIVE"),
+                    TRUNCATED_PNG, newForm);
+            assertEquals(400, truncatedImg.statusCode());
+            assertTrue(catalog.findBySkuIgnoreCase("SP-IT-CUT").isEmpty());
         }
     }
 

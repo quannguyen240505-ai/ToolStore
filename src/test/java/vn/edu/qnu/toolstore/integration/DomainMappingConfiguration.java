@@ -39,6 +39,13 @@ class DomainMappingConfiguration {
     private static void dropProductDtypeCheckConstraints(DataSource dataSource) {
         try (var connection = dataSource.getConnection();
                 var statement = connection.createStatement()) {
+            try (var identity = statement.executeQuery("SELECT DATABASE(), CURRENT_USER()")) {
+                if (!identity.next()
+                        || !"toolstore_test".equals(identity.getString(1))
+                        || !"toolstore_test@localhost".equals(identity.getString(2))) {
+                    throw new IllegalStateException("Refused DDL outside dedicated toolstore_test schema");
+                }
+            }
             var checks = new ArrayList<String>();
             try (var rs = statement.executeQuery("""
                     SELECT tc.CONSTRAINT_NAME

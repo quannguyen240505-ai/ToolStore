@@ -1,10 +1,12 @@
 package vn.edu.qnu.toolstore.product.service;
 
+import java.io.ByteArrayInputStream;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.Map;
 import java.util.UUID;
+import javax.imageio.ImageIO;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.io.Resource;
 import org.springframework.core.io.UrlResource;
@@ -38,10 +40,10 @@ public class ProductImageStorage {
         } catch (IOException ex) {
             throw new DataAccessResourceFailureException("Không thể đọc tệp hình ảnh tải lên.", ex);
         }
-        var format = detectImageFormat(content);
+        var format = detectAndVerifyImage(content);
         if (format == null) {
             throw new ProductValidationException(
-                    Map.of("image", "Chỉ hỗ trợ ảnh định dạng PNG, JPEG, GIF hoặc WEBP hợp lệ."));
+                    Map.of("image", "Chỉ hỗ trợ ảnh định dạng PNG, JPEG, GIF hoặc WEBP hợp lệ và nguyên vẹn."));
         }
         String fileName = UUID.randomUUID() + "." + format.extension();
         Path target = resolveSafePath(fileName);
@@ -62,7 +64,7 @@ public class ProductImageStorage {
             TransactionSynchronizationManager.registerSynchronization(new TransactionSynchronization() {
                 @Override
                 public void afterCompletion(int status) {
-                    if (status != STATUS_COMMITTED) {
+                    if (status == STATUS_ROLLED_BACK) {
                         deleteOrphan(path);
                     }
                 }
@@ -117,6 +119,40 @@ public class ProductImageStorage {
             throw new IllegalArgumentException("Invalid image path");
         }
         return resolved;
+    }
+
+    private static ImageFormat detectAndVerifyImage(byte[] bytes) {
+        var format = detectImageFormat(bytes);
+        if (format == null) {
+            return null;
+        }
+        if (format == ImageFormat.WEBP) {
+            return isCompleteWebp(bytes) ? format : null;
+        }
+        try {
+            var decoded = ImageIO.read(new ByteArrayInputStream(bytes));
+            if (decoded == null || decoded.getWidth() <= 0 || decoded.getHeight() <= 0) {
+                return null;
+            }
+            return format;
+        } catch (IOException ex) {
+            return null;
+        }
+    }
+
+    private static boolean isCompleteWebp(byte[] bytes) {
+        if (bytes.length < 20) {
+            return false;
+        }
+        long riffSize = ((bytes[4] & 0xFFL))
+                | ((bytes[5] & 0xFFL) << 8)
+                | ((bytes[6] & 0xFFL) << 16)
+                | ((bytes[7] & 0xFFL) << 24);
+        if (riffSize + 8 != bytes.length) {
+            return false;
+        }
+        String chunk = new String(bytes, 12, 4, java.nio.charset.StandardCharsets.US_ASCII);
+        return "VP8 ".equals(chunk) || "VP8L".equals(chunk) || "VP8X".equals(chunk);
     }
 
     private static ImageFormat detectImageFormat(byte[] bytes) {

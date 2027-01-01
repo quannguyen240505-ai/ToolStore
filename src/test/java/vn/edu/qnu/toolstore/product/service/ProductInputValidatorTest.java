@@ -1,6 +1,7 @@
 package vn.edu.qnu.toolstore.product.service;
 
 import java.math.BigDecimal;
+import java.util.Base64;
 import java.util.Map;
 import org.junit.jupiter.api.Test;
 import org.springframework.mock.web.MockMultipartFile;
@@ -13,9 +14,8 @@ import static org.junit.jupiter.api.Assertions.*;
 
 class ProductInputValidatorTest {
 
-    private static final byte[] PNG_BYTES = new byte[]{
-            (byte) 0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13
-    };
+    private static final byte[] PNG_BYTES = Base64.getDecoder().decode(
+            "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==");
 
     private final ProductInputValidator validator = new ProductInputValidator();
 

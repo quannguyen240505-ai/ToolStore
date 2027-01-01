@@ -292,3 +292,27 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   `ToolProduct` (không thay đổi assertion nào trong `SalespointDomainMappingIT`).
 - Không triển khai trước chức năng cập nhật giá theo lịch (thuộc Issue #8).
   Code review và tích hợp vào `develop` đang chờ.
+
+### Review PR #25 — Kiểm chứng xử lý góp ý
+
+- Xác thực toàn bộ nội dung ảnh tải lên trong `ProductImageStorage` bằng
+  `ImageIO.read(...)` (kiểm tra `width > 0 && height > 0` cho PNG/JPEG/GIF)
+  và kiểm tra cấu trúc container/chunk `RIFF`/`WEBP` (`VP8 `/`VP8L`/`VP8X`),
+  từ chối tệp chỉ có magic bytes hoặc bị cắt cụt.
+- Sửa `deleteOrphanOnRollback(String)` chỉ xóa tệp ảnh mới tạo khi
+  `TransactionSynchronization.afterCompletion(int)` nhận đúng trạng thái
+  `STATUS_ROLLED_BACK`, giữ nguyên tệp khi trạng thái là `STATUS_UNKNOWN`.
+- Đổi header `GET /products/{id}/image` trong `ProductBrowseController` sang
+  `Cache-Control: no-store` để tránh lưu đệm cục bộ ảnh bảo vệ sau đăng xuất
+  hoặc thu hồi phiên.
+- Bổ sung kiểm tra `SELECT DATABASE(), CURRENT_USER()` trong cấu hình
+  test-only `DomainMappingConfiguration` trước khi gỡ `CHECK` constraint cột
+  `dtype` trên `toolstore_test`.
+- Bổ sung kiểm thử đơn vị và tích hợp cho tệp ảnh cắt cụt (HTTP `400`),
+  `STATUS_UNKNOWN` vs `STATUS_ROLLED_BACK`, và header `Cache-Control: no-store`.
+- Chạy lại `mvnw.cmd -Pmysql-it clean verify` với Java Temurin 25.0.2,
+  Maven 3.9.16 và MySQL Community 8.0.45 cô lập (`toolstore_test`,
+  `READ_COMMITTED`): **BUILD SUCCESS, 66/66 PASS** trong `02:34 min`
+  (hoàn tất lúc `16:06:33` ngày `01/01/2027`, UTC+7), gồm **27 unit test**
+  và **39 integration test**, 0 failure, 0 error, 0 skipped.
+- JaCoCo package `product`: `596/727` dòng (`82.0%`), `263/458` nhánh (`57.4%`).

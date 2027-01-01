@@ -2,7 +2,6 @@ package vn.edu.qnu.toolstore.product.controller;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 import org.springframework.core.io.Resource;
 import org.springframework.dao.DataAccessException;
@@ -92,7 +91,7 @@ class ProductBrowseController {
         var stored = browse.loadImage(ProductIdentifier.of(id));
         return ResponseEntity.ok()
                 .contentType(stored.mediaType())
-                .cacheControl(CacheControl.maxAge(1, TimeUnit.HOURS).cachePrivate())
+                .cacheControl(CacheControl.noStore())
                 .body(stored.resource());
     }
 
