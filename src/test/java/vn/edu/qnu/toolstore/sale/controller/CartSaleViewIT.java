@@ -95,7 +95,12 @@ class CartSaleViewIT {
             assertTrue(cash.contains("id=\"sale-end\""));
             assertTrue(cash.contains("aria-invalid=\"true\""));
             assertTrue(render(browser, "cash-ok").contains("75.000 ₫"));
-            assertTrue(render(browser, "transfer").contains("không kết nối ngân hàng thật"));
+            assertTrue(render(browser, "choose").contains("Chọn phương thức để nhập thông tin thanh toán."));
+            var waiting = render(browser, "transfer");
+            assertTrue(waiting.contains("không kết nối ngân hàng thật"));
+            assertFalse(waiting.contains("Giao dịch mô phỏng thành công"));
+            assertTrue(render(browser, "transfer-ok").contains("MO-PHONG-01"));
+            assertTrue(render(browser, "cash-invalid").contains("Nhập số tiền nguyên VND không âm hợp lệ."));
             var processing = render(browser, "processing");
             assertTrue(processing.contains("Đang xác định kết quả giao dịch"));
             assertFalse(processing.contains("Xác nhận bán hàng"));
@@ -106,6 +111,8 @@ class CartSaleViewIT {
             var completed = render(browser, "completed");
             assertTrue(completed.contains("DH-TEST0001"));
             assertTrue(completed.contains("75.000 ₫"));
+            assertTrue(render(browser, "completed-transfer").contains("MO-PHONG-01"));
+            assertTrue(render(browser, "ended").contains("Lượt thanh toán đã kết thúc"));
             // Các template chưa được nối route nghiệp vụ, không mở SecurityConfig tạm.
             assertEquals(403, browser.get("/cart").statusCode());
             assertEquals(403, browser.get("/sale/checkout").statusCode());
@@ -161,6 +168,9 @@ class CartSaleViewIT {
                                 mv.addObject("eligible", !warning && !empty);
                                 mv.addObject("products", List.of(
                                         Map.of("name", "Kìm điện 8 inch", "sku", "SP-002", "unitPriceVnd", 120_000L, "availableQuantity", 3),
+                                        Map.of("name", "Búa thép 500g", "sku", "SP-001", "unitPriceVnd", 85_000L, "availableQuantity", 32),
+                                        Map.of("name", "Dao rọc giấy", "sku", "SP-007", "unitPriceVnd", 35_000L, "availableQuantity", 14),
+                                        Map.of("name", "Mỏ lết 10 inch", "sku", "SP-004", "unitPriceVnd", 145_000L, "availableQuantity", 18),
                                         Map.of("name", "Tua vít 2 đầu", "sku", "SP-003", "unitPriceVnd", 42_000L, "availableQuantity", 0)));
                                 mv.addObject("cartLines", empty ? List.of() : List.of(
                                         new CartLineView(P1, "SP-002", "Kìm điện 8 inch", 2, warning ? 100_000L : 120_000L,
@@ -168,30 +178,36 @@ class CartSaleViewIT {
                                                         CartLineView.Issue.INSUFFICIENT_STOCK) : List.of()),
                                         new CartLineView(P2, "SP-001", "Búa thép 500g", 1, 85_000, 85_000, 32, List.of())));
                                 mv.addObject("totalVnd", empty ? 0L : 325_000L);
-                            } else if (scenario.startsWith("cash") || "transfer".equals(scenario)) {
+                            } else if (scenario.startsWith("cash") || scenario.startsWith("transfer") || "choose".equals(scenario)) {
                                 boolean cash = scenario.startsWith("cash");
+                                boolean transfer = scenario.startsWith("transfer");
                                 boolean shortage = "cash-short".equals(scenario);
+                                boolean invalid = "cash-invalid".equals(scenario);
                                 mv.setViewName("sale/checkout");
                                 mv.addObject("isCash", cash);
-                                mv.addObject("isTransfer", !cash);
-                                mv.addObject("cashInput", shortage ? "300000" : "400000");
+                                mv.addObject("isTransfer", transfer);
+                                mv.addObject("cashInput", invalid ? "-1" : shortage ? "300000" : "400000");
                                 mv.addObject("productNames", Map.of(P1.toString(), "Kìm điện 8 inch",
                                         P2.toString(), "Búa thép 500g"));
                                 mv.addObject("itemCount", 3);
                                 mv.addObject("checkout", new CheckoutView(ATTEMPT, CheckoutState.OPEN,
                                         Instant.parse("2026-12-31T16:59:59Z"), LINES, 325_000,
-                                        cash ? PaymentKind.CASH : PaymentKind.BANK_TRANSFER,
-                                        "cash-ok".equals(scenario) ? PaymentInfo.cash(400_000, 75_000) : null,
-                                        shortage ? "Số tiền khách đưa chưa đủ." : null, shortage ? 25_000L : null));
+                                        cash ? PaymentKind.CASH : transfer ? PaymentKind.BANK_TRANSFER : null,
+                                        "cash-ok".equals(scenario) ? PaymentInfo.cash(400_000, 75_000)
+                                                : "transfer-ok".equals(scenario) ? PaymentInfo.transfer("MO-PHONG-01") : null,
+                                        shortage ? "Số tiền khách đưa chưa đủ." : invalid ? "Nhập số tiền nguyên VND không âm hợp lệ." : null,
+                                        shortage ? 25_000L : null));
                             } else {
                                 mv.setViewName("sale/result");
                                 mv.addObject("totalVnd", 325_000L);
-                                mv.addObject("payment", "completed".equals(scenario) ? PaymentInfo.cash(400_000, 75_000) : null);
+                                mv.addObject("payment", "completed".equals(scenario) ? PaymentInfo.cash(400_000, 75_000)
+                                        : "completed-transfer".equals(scenario) ? PaymentInfo.transfer("MO-PHONG-01") : null);
                                 mv.addObject("result", switch (scenario) {
-                                    case "completed" -> SaleResult.completed(ATTEMPT,
+                                    case "completed", "completed-transfer" -> SaleResult.completed(ATTEMPT,
                                             new Order(org.salespointframework.useraccount.UserAccount.UserAccountIdentifier.of("fixture")).getId(),
                                             "DH-TEST0001");
                                     case "failed" -> SaleResult.failed(ATTEMPT, "Không đủ tồn kho.");
+                                    case "ended" -> SaleResult.status(ATTEMPT, CheckoutState.ENDED);
                                     default -> SaleResult.status(ATTEMPT, CheckoutState.PROCESSING);
                                 });
                             }

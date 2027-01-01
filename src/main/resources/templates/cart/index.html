@@ -72,7 +72,7 @@
                 </div>
                 <div class="p-3 d-grid gap-3">
                     <div class="d-flex align-items-center justify-content-between gap-2">
-                        <span>Tổng tiền</span><strong class="fs-3 text-success" th:text="${readError ? '—' : #numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong>
+                        <span>Tổng tiền</span><strong class="ts-total" th:text="${readError ? '—' : #numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong>
                     </div>
                     <button class="ts-button ts-button--primary w-100" type="button" data-bs-toggle="modal" data-bs-target="#sale-total"
                             th:disabled="${readError or !eligible or frozen}">Tiếp tục thanh toán</button>

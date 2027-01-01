@@ -17,7 +17,7 @@
                 <div class="mx-auto ts-badge ts-badge--success">Thành công</div>
                 <h2>Bán hàng thành công</h2>
                 <p class="ts-muted mb-0">Đã ghi nhận đơn hàng và cập nhật tồn kho.</p>
-                <strong class="fs-3 text-success" th:text="${result.orderCode}"></strong>
+                <strong class="ts-total" th:text="${result.orderCode}"></strong>
                 <div th:if="${payment != null}" class="d-grid gap-2">
                     <div>Tổng tiền: <strong th:text="${#numbers.formatInteger(totalVnd, 1, 'POINT') + ' ₫'}"></strong></div>
                     <div th:text="${payment.method.name() == 'CASH' ? 'Phương thức: Tiền mặt' : 'Phương thức: Chuyển khoản mô phỏng'}"></div>

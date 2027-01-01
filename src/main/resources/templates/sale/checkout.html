@@ -36,8 +36,9 @@
                 <div th:if="${isTransfer}">
                     <p class="ts-muted">Giao dịch chuyển khoản được hệ thống mô phỏng, không kết nối ngân hàng thật.</p>
                     <button type="button" class="ts-button" disabled>Kiểm tra chuyển khoản</button>
-                    <div th:if="${checkout.payment != null}" class="mt-3"
-                         th:insert="~{fragments/components/alert :: alert(|Giao dịch mô phỏng thành công · ${checkout.payment.transferCode}|, 'success')}"></div>
+                    <div th:if="${checkout.payment != null}" class="mt-3">
+                        <div th:insert="~{fragments/components/alert :: alert(|Giao dịch mô phỏng thành công · ${checkout.payment.transferCode}|, 'success')}"></div>
+                    </div>
                 </div>
             </section>
             <section class="ts-panel p-0 overflow-hidden">
@@ -61,7 +62,7 @@
                 <h2 class="h5 mb-0">Tóm tắt thanh toán</h2>
                 <div class="d-flex justify-content-between"><span>Số sản phẩm</span><strong th:text="${itemCount}"></strong></div>
                 <div class="border-top pt-3"><div class="ts-muted">Tổng thanh toán</div>
-                    <strong class="fs-3 text-success" th:text="${#numbers.formatInteger(checkout.totalVnd, 1, 'POINT') + ' ₫'}"></strong></div>
+                    <strong class="ts-total" th:text="${#numbers.formatInteger(checkout.totalVnd, 1, 'POINT') + ' ₫'}"></strong></div>
                 <button class="ts-button ts-button--primary" type="button" disabled>Xác nhận bán hàng</button>
                 <button class="ts-button" type="button" data-bs-toggle="modal" data-bs-target="#sale-end">Quay lại giỏ hàng</button>
                 <button class="ts-button" type="button" data-bs-toggle="modal" data-bs-target="#sale-end">Hủy thanh toán</button>
