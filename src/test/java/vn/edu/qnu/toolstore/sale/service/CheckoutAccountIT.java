@@ -54,6 +54,12 @@ import vn.edu.qnu.toolstore.sale.domain.PaymentInput;
 import vn.edu.qnu.toolstore.sale.domain.PaymentInfo;
 import vn.edu.qnu.toolstore.sale.domain.PaymentKind;
 import vn.edu.qnu.toolstore.sale.repository.CheckoutAttemptRepository;
+import vn.edu.qnu.toolstore.sale.service.payment.SimulationResult;
+import vn.edu.qnu.toolstore.sale.service.payment.TransferSimulator;
+import org.springframework.beans.factory.annotation.Qualifier;
+import org.springframework.context.annotation.Primary;
+import org.springframework.web.context.request.RequestContextHolder;
+import org.springframework.web.context.request.ServletRequestAttributes;
 import vn.edu.qnu.toolstore.support.TestDatabaseGuard;
 
 @SpringBootTest(webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -146,13 +152,74 @@ class CheckoutAccountIT {
                 assertEquals(2, cart.lines().getFirst().getQuantity());
             });
 
-            // Không có simulator production: lỗi kỹ thuật không được tự ghi nhận thành công hay kết thúc lượt.
-            assertEquals(409, browser.postForm("/account/password", Map.of(
-                    "testPay", id.toString(), "testPage", page.toString(), "testTransfer", "true")).statusCode());
+            // Simulator thật sinh mã phía server; lượt vẫn OPEN và chưa ghi đơn.
+            var transfer = Map.of("testPay", id.toString(), "testPage", page.toString(), "testTransfer", "true");
+            assertEquals(204, browser.postForm("/account/password", transfer).statusCode());
+            var code = transactions.execute(status -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                assertEquals(PaymentKind.BANK_TRANSFER, attempt.getPayment().getMethod());
+                assertNull(attempt.getPayment().getCashGivenVnd());
+                assertNull(attempt.getPayment().getChangeVnd());
+                assertTrue(attempt.getPayment().getTransferCode().matches("MP-[0-9a-f-]{36}"));
+                assertEquals(Instant.parse("2026-12-31T16:59:59Z"), attempt.getConfirmedAt());
+                assertEquals(125_000L, attempt.lines().getFirst().getUnitPriceVnd());
+                return attempt.getPayment().getTransferCode();
+            });
+            assertAttempt(id, CheckoutState.OPEN, true);
+            assertEquals(204, browser.postForm("/account/password", transfer).statusCode());
+            transactions.executeWithoutResult(status -> assertEquals(code,
+                    attempts.findById(id).orElseThrow().getPayment().getTransferCode()));
+            // Đổi lại tiền mặt phải xóa mã chuyển khoản và giữ snapshot.
+            assertEquals(204, browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testMethod", "CASH")).statusCode());
             transactions.executeWithoutResult(status -> {
                 var attempt = attempts.findById(id).orElseThrow();
-                assertEquals(CheckoutState.OPEN, attempt.getState());
                 assertNull(attempt.getPayment());
+                assertEquals(PaymentKind.CASH, attempt.getSelectedMethod());
+                assertEquals(250_000L, attempt.getTotalVnd());
+            });
+        }
+    }
+
+    @Test
+    void transferTechnicalFailureKeepsOpenAndCart() throws Exception {
+        assertTransferFailure("technical", 409, CheckoutState.OPEN, PaymentKind.BANK_TRANSFER);
+    }
+
+    @Test
+    void transferRejectedEndsAttemptWithoutChangingCart() throws Exception {
+        assertTransferFailure("rejected", 204, CheckoutState.ENDED, null);
+    }
+
+    @Test
+    void transferWrongAmountEndsAttemptWithoutChangingCart() throws Exception {
+        assertTransferFailure("wrong-amount", 204, CheckoutState.ENDED, null);
+    }
+
+    private void assertTransferFailure(String scenario, int statusCode, CheckoutState state,
+            PaymentKind selectedMethod) throws Exception {
+        var staff = register(AccountRoles.STAFF);
+        try (var browser = new CartSaleBrowser(port)) {
+            browser.login(staff.getUsername(), PASSWORD);
+            var id = open(staff, browser.sessionId());
+            var page = transactions.execute(status -> attempts.findById(id).orElseThrow().getPageId());
+            assertEquals(204, browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testMethod", "BANK_TRANSFER")).statusCode());
+            assertEquals(statusCode, browser.postForm("/account/password", Map.of(
+                    "testPay", id.toString(), "testPage", page.toString(), "testTransfer", "true",
+                    "testSimulation", scenario)).statusCode());
+            transactions.executeWithoutResult(tx -> {
+                var attempt = attempts.findById(id).orElseThrow();
+                var cart = carts.findById(attempt.getCartId()).orElseThrow();
+                assertEquals(state, attempt.getState());
+                assertEquals(selectedMethod, attempt.getSelectedMethod());
+                assertNull(attempt.getPayment());
+                assertNull(attempt.getResult());
+                assertEquals(Instant.parse("2026-12-31T16:59:59Z"), attempt.getConfirmedAt());
+                assertEquals(250_000L, attempt.getTotalVnd());
+                assertEquals(1, cart.getVersion());
+                assertEquals(2, cart.lines().getFirst().getQuantity());
+                assertEquals(125_000L, cart.lines().getFirst().getLastSeenUnitPriceVnd());
             });
         }
     }
@@ -377,6 +444,25 @@ class CheckoutAccountIT {
     @TestConfiguration(proxyBeanMethods = false)
     static class Probe {
 
+        // Chỉ fixture này mô phỏng lỗi có chủ đích; trường hợp thường gọi bean production.
+        @Bean
+        @Primary
+        TransferSimulator fixtureTransferSimulator(@Qualifier("simulatedBankTransfer") TransferSimulator actual) {
+            return new TransferSimulator() {
+                @Override
+                public SimulationResult simulate(long totalVnd) {
+                    var attrs = (ServletRequestAttributes) RequestContextHolder.currentRequestAttributes();
+                    var scenario = attrs.getRequest().getParameter("testSimulation");
+                    if ("technical".equals(scenario)) {
+                        throw new IllegalStateException("Simulator không sẵn sàng (fixture)");
+                    }
+                    if ("rejected".equals(scenario)) return new SimulationResult(false, totalVnd, "fixture-rejected");
+                    if ("wrong-amount".equals(scenario)) return new SimulationResult(true, totalVnd - 1, "fixture-wrong");
+                    return actual.simulate(totalVnd);
+                }
+            };
+        }
+
         @Bean
         WebMvcConfigurer checkoutProbe(AccountAccessService access, CheckoutService checkout) {
             return new WebMvcConfigurer() {
@@ -451,4 +537,5 @@ class CheckoutAccountIT {
         }
     }
 }
+
 

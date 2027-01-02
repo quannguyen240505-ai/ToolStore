@@ -76,8 +76,13 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         command("POST", e + "/value", {"text": value, "value": list(value)})
 
     def require_text(value):
-        wait(lambda: js("return document.querySelector('main')?.innerText.includes(arguments[0]);", value),
-             "Không tìm thấy nội dung: " + value)
+        try:
+            wait(lambda: js("return document.querySelector('main')?.innerText.includes(arguments[0]);", value),
+                 "Không tìm thấy nội dung: " + value)
+        except AssertionError:
+            print("CHROME QA path", js("return location.pathname + location.search;"), flush=True)
+            print("CHROME QA body", js("return document.body.innerText.slice(0, 1500);"), flush=True)
+            raise
 
     def navigate(path):
         command("POST", "/url", {"url": BASE + path})
@@ -97,7 +102,7 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         # ESC qua WebDriver, kiểm chứng modal đóng và trả focus.
         command("POST", "/actions", {"actions": [{"type": "key", "id": "keyboard",
                 "actions": [{"type": "keyDown", "value": "\ue00c"}, {"type": "keyUp", "value": "\ue00c"}]}]})
-        wait(lambda: js("return !document.querySelector(arguments[0] + '.show');", selector),
+        wait(lambda: js("return !document.querySelector(arguments[0] + '.show') && !document.querySelector('.modal-backdrop');", selector),
              "Dialog không đóng khi nhấn ESC: " + selector)
 
     def find_and_add():
@@ -131,6 +136,7 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         type_text("input[name='username']", USER)
         type_text("input[name='password']", PASSWORD)
         click("form[action='/login'] button[type='submit']")
+        wait(lambda: js("return location.pathname !== '/login';"), "Đăng nhập Chrome chưa thành công")
         navigate("/cart?" + urlencode({"keyword": SKU}))
         require_text("Giỏ hàng đang trống")
         snapshot("00-empty-cart")

@@ -137,16 +137,24 @@ class CartSaleRouteIT {
             var cart = a.get("/cart?keyword=" + encode(product.getSku()));
             assertEquals(200, cart.statusCode());
             assertTrue(cart.body().contains(product.getSku()));
+            assertTrue(cart.body().contains("Giỏ hàng đang trống"), "Giỏ fixture ban đầu không rỗng");
             var cmd = Map.of("requestId", UUID.randomUUID().toString(), "version", hidden(cart.body(), "version"),
                     "action", "ADD", "productId", product.getId().toString(), "quantity", "1");
             assertEquals(403, a.postForm("/cart/mutate", cmd, "invalid-csrf").statusCode());
-            assertEquals(302, a.postForm("/cart/mutate", cmd, token).statusCode());
-            assertEquals(302, a.postForm("/cart/mutate", cmd, token).statusCode());
+            for (int i = 0; i < 2; i++) {
+                var mutation = a.postForm("/cart/mutate", cmd, token);
+                assertEquals(302, mutation.statusCode());
+                assertEquals(200, a.get(location(mutation)).statusCode());
+            }
             transactions.executeWithoutResult(tx -> assertEquals(1,
                     carts.findByOwnerId(staff.getId()).orElseThrow().lines().getFirst().getQuantity()));
-            assertEquals(302, a.postForm("/sale/prepare", Map.of(), token).statusCode());
-            var preview = a.get("/cart");
+            var preparation = a.postForm("/sale/prepare", Map.of(), token);
+            assertEquals(302, preparation.statusCode());
+            var preview = a.get(location(preparation));
             assertEquals(200, preview.statusCode());
+            assertTrue(preview.body().contains("name=\"previewId\""), () -> "Thiếu preview sau redirect: " +
+                    preview.body().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").substring(0, Math.min(800,
+                            preview.body().replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").length())));
             var page = hidden(preview.body(), "pageId");
             var start = a.postForm("/sale/start", Map.of("pageId", page,
                     "previewId", hidden(preview.body(), "previewId")), token);
@@ -157,7 +165,9 @@ class CartSaleRouteIT {
             var form = Map.of("pageId", page, "attemptId", attempt);
             var method = new java.util.HashMap<>(form);
             method.put("method", "BANK_TRANSFER");
-            assertEquals(302, a.postForm("/sale/method", method, token).statusCode());
+            var selected = a.postForm("/sale/method", method, token);
+            assertEquals(302, selected.statusCode());
+            assertEquals(200, a.get(location(selected)).statusCode());
             var accepted = a.postForm("/sale/transfer", form, token);
             assertEquals(200, accepted.statusCode());
             assertTrue(accepted.body().contains("Giao dịch mô phỏng thành công"));
@@ -165,6 +175,20 @@ class CartSaleRouteIT {
             var code = refPattern.matcher(accepted.body());
             assertTrue(code.find());
             var bankCode = code.group();
+            transactions.executeWithoutResult(tx -> {
+                var checkout = em.find(CheckoutAttempt.class, UUID.fromString(attempt));
+                assertEquals(CheckoutState.OPEN, checkout.getState());
+                assertEquals(bankCode, checkout.getPayment().getTransferCode());
+                assertNull(checkout.getPayment().getCashGivenVnd());
+                assertNull(checkout.getPayment().getChangeVnd());
+                assertEquals(125_000L, checkout.getTotalVnd());
+                assertEquals(125_000L, checkout.lines().getFirst().getUnitPriceVnd());
+                assertNull(checkout.getResult());
+                assertEquals(0L, em.createQuery("select count(o) from ToolStoreOrder o where o.attemptId = :id", Long.class)
+                        .setParameter("id", checkout.getAttemptId()).getSingleResult());
+                assertEquals(5, quantity(product.getId()));
+                assertEquals(1, carts.findByOwnerId(staff.getId()).orElseThrow().lines().getFirst().getQuantity());
+            });
             var repeated = a.postForm("/sale/transfer", form, token);
             assertEquals(200, repeated.statusCode());
             assertTrue(repeated.body().contains(bankCode));
@@ -201,12 +225,21 @@ class CartSaleRouteIT {
     void chromeExercisesRealCartCashAndTransferFlows() throws Exception {
         var staff = register(AccountRoles.STAFF);
         var product = product();
+        transactions.executeWithoutResult(tx -> {
+            assertTrue(carts.findByOwnerId(staff.getId()).isEmpty(), "Fixture Chrome phải là STAFF mới");
+            assertEquals(5, quantity(product.getId()));
+        });
         var process = new ProcessBuilder("python3", "src/test/resources/qa/cart_sale_chrome.py",
                 "http://127.0.0.1:" + port, staff.getUsername(), PASSWORD,
-                product.getSku(), product.getId().toString()).inheritIO().start();
+                product.getSku(), product.getId().toString())
+                .redirectErrorStream(true).redirectOutput(Path.of("target/failsafe-reports/cart-sale-chrome.log").toFile()).start();
         try {
             assertTrue(process.waitFor(90, TimeUnit.SECONDS), "Chrome QA vượt thời hạn");
-            assertEquals(0, process.exitValue(), "Chrome QA thất bại");
+            assertEquals(0, process.exitValue(), () -> {
+                try { return java.nio.file.Files.readString(Path.of("target/failsafe-reports/cart-sale-chrome.log")); }
+                catch (java.io.IOException ex) { return "Không đọc được log Chrome QA"; }
+            });
+            System.out.println(java.nio.file.Files.readString(Path.of("target/failsafe-reports/cart-sale-chrome.log")));
         } finally {
             if (process.isAlive()) process.destroyForcibly();
         }
@@ -241,7 +274,7 @@ class CartSaleRouteIT {
 
     private ToolProduct product() {
         return transactions.execute(tx -> {
-            var product = catalog.save(new ToolProduct("WEB-" + UUID.randomUUID(), "Kìm kiểm thử giao diện",
+            var product = catalog.save(new ToolProduct("WEB-" + UUID.randomUUID().toString().substring(0, 8), "Kìm kiểm thử giao diện",
                     125_000, "Kìm", "Cái", "Fixture", "fixture.png", null, null, null, Map.of(), ProductStatus.ACTIVE));
             products.add(product.getId());
             stock.initializeStock(product);
