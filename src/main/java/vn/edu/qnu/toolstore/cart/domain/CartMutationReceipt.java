@@ -1,5 +1,6 @@
 package vn.edu.qnu.toolstore.cart.domain;
 
+import org.springframework.modulith.NamedInterface;
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
 import jakarta.persistence.Id;
@@ -12,6 +13,7 @@ import java.util.UUID;
 @Entity
 @Table(name = "cart_mutation_receipt")
 @IdClass(CartMutationReceipt.Key.class)
+@NamedInterface(name = "domain", propagate = false)
 public class CartMutationReceipt {
 
     @Id

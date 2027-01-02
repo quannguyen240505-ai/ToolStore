@@ -5,6 +5,7 @@ import jakarta.persistence.CollectionTable;
 import jakarta.persistence.Column;
 import jakarta.persistence.ElementCollection;
 import jakarta.persistence.Embedded;
+import jakarta.persistence.DiscriminatorValue;
 import jakarta.persistence.Entity;
 import jakarta.persistence.JoinColumn;
 import jakarta.persistence.UniqueConstraint;
@@ -24,6 +25,8 @@ import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 
 /** Một mô hình đơn duy nhất: tái sử dụng Order/OrderLine của Salespoint và lưu snapshot ToolStore. */
 @Entity
+// Giữ định danh vật lý đã có của hierarchy Order từ M03; không cần bỏ CHECK hoặc đổi dữ liệu dtype.
+@DiscriminatorValue("M03_TOOL_STORE_ORDER")
 public class ToolStoreOrder extends Order {
     @Column(name = "sale_attempt_id", unique = true, updatable = false)
     private UUID attemptId;

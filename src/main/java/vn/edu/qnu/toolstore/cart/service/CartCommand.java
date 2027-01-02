@@ -1,5 +1,6 @@
 package vn.edu.qnu.toolstore.cart.service;
 
+import org.springframework.modulith.NamedInterface;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.security.NoSuchAlgorithmException;
@@ -8,9 +9,11 @@ import java.util.Objects;
 import java.util.UUID;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 
+@NamedInterface(name = "service", propagate = false)
 public record CartCommand(UUID requestId, long expectedVersion, Action action,
                           ProductIdentifier productId, Integer quantity) {
 
+    @NamedInterface(name = "service", propagate = false)
     public enum Action {
         ADD, SET, REMOVE, CLEAR
     }

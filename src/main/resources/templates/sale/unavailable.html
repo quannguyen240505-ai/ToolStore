@@ -1,0 +1,14 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Thanh toán', ${role}, 'cart', ${userName}, ${links}, false, ~{account/actions :: actions(false)}, ~{::content})}">
+<body>
+<section th:fragment="content">
+    <h1>Không thể thực hiện thao tác</h1>
+    <section class="ts-panel d-grid gap-3">
+        <p>Thông tin lượt thanh toán có thể đã thay đổi hoặc hệ thống chưa xác định được kết quả.</p>
+        <p>Không gửi lại giao dịch khi chưa kiểm tra trạng thái lượt.</p>
+        <a class="ts-button ts-button--primary" th:href="@{/cart}">Quay lại giỏ hàng</a>
+    </section>
+</section>
+</body>
+</html>

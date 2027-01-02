@@ -150,4 +150,3 @@ public class SaleFinalizer {
     record LockedCheckout(StaffCart cart, CheckoutAttempt attempt, AccountContext seller) {
     }
 }
-

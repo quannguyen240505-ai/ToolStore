@@ -1,3 +1,2 @@
-/** Các kiểu CART cần dùng ở ranh giới với SALE theo Object Design. */
-@org.springframework.modulith.NamedInterface("domain")
+/** Các kiểu công khai được đánh dấu NamedInterface trực tiếp; phần còn lại là nội bộ CART. */
 package vn.edu.qnu.toolstore.cart.domain;

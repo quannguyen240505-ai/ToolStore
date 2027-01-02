@@ -41,3 +41,120 @@ Dùng chính HTML v0.4 đã được Quân nghiệm thu, không chỉnh bản Fi
 - session, denied: dùng shared ACC/Security; hiện kiểm quyền/phiên qua IT, chưa xác nhận ảnh điều hướng của route production CART/SALE.
 
 Không đánh dấu G1–G5 PASS chỉ vì test fixture/UI pass. Chỉ nghiệm thu sau khi kiểm trên hệ thống thật, đầy đủ bằng chứng và review độc lập.
+
+## Cập nhật kiểm chứng — 02/01/2027
+
+Checkpoint đã có minh chứng: `d14c7b4` (develop `4a9dfe4`), CI
+[53205761216](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53205761216).
+JDK 25, MySQL 8.0.45; 136 Unit + 108 Integration = 244/244 PASS, 0 skipped,
+BUILD SUCCESS. M03 13/13, Architecture Test và NamedInterface PASS. Không thay
+Business Rules/Method Contracts, không xóa constraint, không tự giảm tồn.
+
+| Gate | Minh chứng thực tế tại d14c7b4 | Còn phải kiểm |
+|---|---|---|
+| G1 | CheckoutPricingIT, CheckoutAttemptTest, M03, SaleAccountHandoffIT: native Order, snapshot, giá giữ, VND, lịch sử và replay | Kiểm hiển thị ORD của Quân sau tích hợp; đối chiếu đủ các Scenario |
+| G2 | CartMutationIT, M03, SaleAccountHandoffIT: rollback và giữ giỏ/tồn/đơn | Fault injection từng điểm T2 theo ma trận; không suy diễn từ một rollback sang mọi điểm |
+| G3 | CheckoutAttemptPersistenceIT, SaleAccountHandoffIT, M03: một lần tiếp nhận, replay mã cũ, khóa tồn, chống trùng | Hai STAFF tranh tồn cuối và nhập hàng xen kẽ trên candidate chung; kiểm đủ thứ tự khóa |
+| G4 | CartAccountIT, CheckoutAccountIT, SaleAccountHandoffIT: chủ lượt, session, securityVersion, lấy tên dưới khóa; PROCESSING không tự phục hồi | Recovery khi tiến trình bị dừng thật; CSRF, quyền và phiên qua các route production |
+| G5 | CartSaleViewIT: HTML fixture 26 trạng thái render bằng Thymeleaf, kiểm text/markup và các route đang bị từ chối | Browser thực tế, data rỗng/lỗi, overlay, thao tác với CSDL, 51 Scenario và 7 NFR trên hệ thống tích hợp |
+
+### Candidate web — điều kiện tích hợp
+
+- CartController chỉ bọc CartService.view/mutate; form gửi requestId/version/action/productId/quantity.
+- SaleController bọc prepare/start/payment/confirm/result/end; pageId server cấp và so khớp phiên HTTP; tiền mặt
+  kiểm tại server, không nhận tổng tiền hoặc kết quả chuyển khoản từ client. Preview mới được hiển thị trước start.
+  ResultDetails là phương thức đọc nội bộ SALE, không phải giao kèo liên phân hệ mới.
+- Các form tái sử dụng layout, modal và token CSRF của Spring; trạng thái fixture vẫn không được ghi dữ liệu.
+- **Chưa mở route production:** SecurityConfig của ACC đang denyAll cho CART/SALE. Sáng/Quân cần xác nhận
+  GET /cart, /sale/checkout, /sale/result và POST /cart/mutate, /sale/prepare, /sale/start, /sale/method,
+  /sale/cash, /sale/transfer, /sale/confirm, /sale/end chỉ STAFF; giữ CSRF, SessionGuard và denyAll mặc định.
+- Truy vấn danh sách candidate dùng identity từ InventoryProductLookup hiện hữu, chỉ read-only, giá và trạng thái
+  từ ProductCatalogService, tồn từ InventoryStockAccess không metadata. Đây là đề xuất tích hợp chờ xác nhận của
+  PRD/INV vì giao kèo lookup ban đầu dành cho INV. Không mở NamedInterface PRD hoặc sửa Shared Foundation.
+- TransferSimulator chưa có quy tắc production được nhóm xác nhận; không tự sinh kết quả thành công.
+- UX cash dùng nút xác nhận số tiền server (không tính tiền ở client để quyết định giao dịch). Cần đối chiếu
+  trải nghiệm với Quân khi mở route thật; không thay 30 frame Figma đã duyệt.
+- Không kết luận nghiệm thu G1–G5 toàn bộ từ candidate hoặc HTML fixture. Evidence phải ghi SHA và môi trường;
+  phần ORD, browser thật, lỗi runtime và review độc lập còn chờ.
+
+### Rà soát SC-QOC-01–51 (Scenario Quoc v0.5, Refined Use Cases Quoc v0.4)
+
+Bảng dưới chỉ là truy vết các phép kiểm hiện có và phần cần chạy thêm; “có test” không tương đương
+nghiệm thu kịch bản end-to-end.
+
+| SC-QOC | Trách nhiệm / test hiện có | Phần cần xác nhận thêm |
+|---|---|---|
+| 01, 02, 03, 04, 05, 16 | MC-CART-01–03; StaffCartTest, CartMutationTest, CartProjectionTest, CartCommandTest | Add/set/remove/âm/tổng/cộng dồn qua form thật |
+| 06, 07, 38 | MC-SALE-03/04; CashStrategyTest, PaymentStrategyPersistenceIT | Nhập đủ, thiếu, sai định dạng và nhập lại trên UI |
+| 08, 09, 26, 49 | MC-SALE-03/04; TransferStrategyTest, PaymentStrategyFlowTest, PaymentStrategyPersistenceIT | Bean simulator được nhóm chốt; HTTP và kết quả ENDED |
+| 10, 11, 14, 51 | MC-SALE-08/09; SaleAccountHandoffIT, SaleStockGuardTest, M03 | T2 đa dòng, fault injection từng điểm và rollback trên candidate tích hợp |
+| 12, 46, 47, 48 | MC-SALE-06/07/09; CheckoutAttemptPersistenceIT, CheckoutAttemptTest, SaleAccountHandoffIT | Replay browser, mất phản hồi thật, xác minh mã đơn cũ |
+| 13, 28 | MC-SALE-08; SaleAccountHandoffIT, M03 | ORD hiển thị dữ liệu lịch sử sau đổi giá/tên/ngừng bán |
+| 15, 23, 24, 43, 45 | MC-CART-01/02, MC-SALE-05/06/07; CartAccountIT, CheckoutAccountIT, SaleAccountHandoffIT | HTTP phân quyền, phiên hết hạn, CSRF của route thật |
+| 17, 18, 19, 29, 30, 31 | MC-CART-02/03; CartMutationTest, CartInspectionContractTest, CartInspectionTest, CartCommandTest | Cảnh báo vượt tồn, ngừng bán, 0/thập phân trên form |
+| 20, 27, 32, 33, 34, 39 | MC-CART-03, MC-SALE-01–04; CheckoutPricingIT, PaymentStrategyFlowTest, CheckoutAttemptTest | Thực hiện lại đầy đủ các luồng liên ngày, giữ giá khi retry |
+| 21, 22 | MC-CART-02/03, MC-SALE-02; CartInspectionContractTest, StaffCartTest, CartMutationTest | Giỏ rỗng và dialog làm trống |
+| 25 | MC-SALE-08, SaleStockGuardTest và khóa tồn native M03 | Hai STAFF khác nhau tranh sản phẩm cuối trên MySQL; chưa nghiệm thu scenario hoàn chỉnh |
+| 35, 36 | MC-CART-02/03; CartInspectionTest, CartInspectionContractTest, CartMutationIT | Hiển thị đủ tất cả cảnh báo và lỗi lưu trên HTTP |
+| 37, 42, 44 | MC-SALE-05/06; CheckoutAccountIT, CheckoutAttemptTest, CheckoutService.prepare | Xác nhận kết thúc lượt qua dialog; đóng browser là best-effort, không tự hủy PROCESSING |
+| 40, 41 | MC-SALE-03; CheckoutAttemptTest, CheckoutAccountIT, PaymentStrategyFlowTest | Đổi phương thức cả hai chiều, không giữ field cũ |
+| 50 | MC-SALE-06/08; CheckoutAttemptTest, SaleAccountHandoffIT | Không tiếp nhận nếu payment/snapshot không hợp lệ; kiểm tamper HTTP |
+
+Đối chiếu UML: StaffCart/CartLine, CheckoutAttempt/CheckoutLine, Strategy, Order Integration và
+Design Sequence Confirm T1–T2 vẫn giữ; Web Controller chỉ chuyển request thành command, không thay
+Domain Model, không đổi thứ tự khóa hay đưa AccountContext từ client vào T2.
+BR v1.3 được đối chiếu qua các BR-ID trong Refined Use Cases v0.4 và MC v0.5 đang lưu tại workspace;
+chưa lấy được file BR v1.3 gốc trên Drive ở phiên này, nên không tuyên bố kiểm từng dòng BR gốc.
+
+### Evidence candidate MVC — 02/01/2027
+
+- Nhánh `feat/cart-sale-web`, checkpoint code `f1b840877bb18a6a693d5276b5229249623757ce`, dựa trên `d14c7b4`.
+- [CI 53215007051](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53215007051):
+  141 Unit + 108 MySQL IT = **249/249 PASS**, 0 failure, error, skipped; BUILD SUCCESS.
+- CartControllerTest (3), SaleControllerTest (2), CartSaleViewIT (1; thêm các fixture form live),
+  ToolStoreArchitectureTest (1), CartSaleBoundaryTest (1) đều PASS. View fixture kiểm action, CSRF,
+  requestId, không có giá/tổng/owner/securityVersion gửi từ form. SecurityConfig thật vẫn chặn /cart và
+  /sale/checkout; test cố ý xác nhận 403, không giả lập bypass route.
+- Đã đối chiếu 30 ảnh PNG xuất từ Figma UI v0.4 (1440 x 900, 4 dialog); kiểm bố cục và trạng thái bằng
+  ảnh tham chiếu, nguyên mẫu HTML và template. Không chỉnh file Figma. Template mới thêm nút Tìm, Lưu,
+  Kiểm tra tiền mặt để gửi form server; cần xác nhận độ khớp tương tác và bố cục trước review cuối.
+- Thử chạy Chromium tại môi trường hiện tại nhưng launcher không có binary thực thi; chưa kiểm chứng
+  E2E trên Chrome ở checkpoint này. Không coi ảnh Figma/fixture là ảnh browser của production.
+- Candidate không thay nhánh SALE atomic đang được Quân dùng để tích hợp. Chưa tạo PR, chưa merge,
+  chưa chuyển Done. Chờ xác nhận ACC/PRD/INV về whitelist, lookup; chờ quy tắc simulator và kiểm chứng ORD.
+
+## Cập nhật kiểm chứng G2/G3/G4 — 02/01/2027
+
+### Evidence thực tế lần 1
+
+Checkpoint `44de08b99d5fd02824211f4c3afae97f8b1fb173`, [CI 53216120175](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53216120175):
+141 Unit + 117 MySQL Integration = **258/258 PASS**, 0 failure/error/skipped, BUILD SUCCESS.
+SaleAccountHandoffIT 19/19, TestDatabaseGuardTest 2/2, Architecture Test và CartSaleBoundaryTest đều PASS.
+Không thay code production hoặc test cũ để ép PASS.
+
+| Gate | Evidence SaleAccountHandoffIT | Phạm vi |
+|---|---|---|
+| G2 | fault AFTER_ORDER_PERSIST, AFTER_PAYMENT, AFTER_COMPLETE, AFTER_METADATA, AFTER_CART, AFTER_RESULT | Qua CheckoutService.confirm và SaleConfirmation thực, flush trước fault, đọc độc lập Order/Accountancy/tồn/metadata/giỏ/lượt; FAILED chỉ sau rollback, replay không ghi lại |
+| G3 | twoStaffCompeteForLastStockOnlyOneOrderCommits | Hai STAFF/phiên/giỏ thật; cạnh tranh 2 sản phẩm cuối, đúng 1 đơn và 1 payment entry, tồn 0, giữ giỏ bên thất bại; test cũ vẫn kiểm T1 lặp |
+| G4 | processingWithoutKnownOutcomeRemainsProcessingAcrossNewSession; committedResultCanBeRecoveredWithoutRepeatingSaleAfterSessionEnds | T1 đã nhận hoặc T2 đã commit, logout/đăng nhập lại, truy vấn thật theo chủ, không replay T2 và không đổi tồn; mô phỏng bỏ phản hồi, không giả là đã kill/restart JVM |
+
+### Củng cố cùng đợt kiểm chứng
+
+- G2 dùng giỏ hai sản phẩm cho cả sáu fault; xác minh từng dòng, tồn, timestamp metadata và version.
+- G3 đếm chính xác hai T2 gặp nhau tại barrier trước khóa sản phẩm, không dùng sleep hay suy đoán cạnh tranh.
+- G4 thêm markFailedRejectsOpenAndEndedWithoutWritingAnything (MC-SALE-09) trên MySQL.
+- Advisor/interceptor chỉ tồn tại ở ApplicationContext test và dùng ACC/session/CSRF thật của route probe, không sửa SecurityConfig, không thêm framework, không mở endpoint production. Chỉ kích hoạt fault theo ThreadLocal của test. Không chạy vào DEV, không sửa/xóa constraint.
+- Kết quả cho bản củng cố phải đọc CI tại HEAD tương ứng, không dùng số 258 của checkpoint cũ để nghiệm thu HEAD mới.
+
+### Rà soát Mapping Models to Code / OOSD
+
+| Thiết kế | Đối chiếu code | Kết luận |
+|---|---|---|
+| CART v0.2 | StaffCart sở hữu CartLine và version, list trả bản sao; CartMutationReceipt chống lặp; CartProjection dùng Salespoint Cart tạm; CartService điều phối quyền và transaction | Giữ trách nhiệm; bổ sung CartMutation, CartInspection và CartCheckoutGuard trong bản UML as-built khi tích hợp |
+| SALE v0.4 và CheckoutAttempt State Machine v0.4 | Các trạng thái OPEN, PROCESSING, ENDED, COMPLETED, FAILED; PaymentStrategy, CashStrategy, TransferStrategy; Snapshot dùng long VND, Clock | Giữ; không thêm strategy factory hay mở setter; quy tắc TransferSimulator production chờ nhóm |
+| Design Sequence Confirm v0.1 và MC-SALE-06/08/09 | SaleConfirmation điều phối T1 qua CheckoutService, T2 TransactionTemplate riêng; SaleFinalizer và SaleStockGuard khóa ACC → cart/attempt → product → stock → metadata | Giữ ranh giới; không sửa kiến trúc hoặc mở access modifier chỉ vì UML |
+| Order Integration v0.5 và Order State Machine v0.1 | ToolStoreOrder extends native Order; native OrderLine + OrderLineDetail; payOrder/completeOrder + native listener; discriminator M03 giữ schema, không gọi cancelOrder | Giữ; các ca rollback xác nhận không ghi đơn thất bại |
+| Ký pháp/kiểu trả về trong UML | StaffCartRepository.lockByOwner thực tế Optional; CartService.inspect nhận thêm Instant; InventoryStockAccess thay tên InventoryService trong sơ đồ tham chiếu; getLineDetails() thay details(); LockedPriceProduct(CheckoutLine,String); SaleFinalizer thực tế package-private cho phương thức T2; Controller MVC trả view/redirect String | Các khác biệt implementation-level cần đồng bộ khi Quân tích hợp Design Class Diagram, không phải thay đổi Business Rules. Không tự sửa giao kèo chung. |
+| Chất lượng code | Constructor injection, package theo trách nhiệm, domain đóng gói field, comment/Javadoc tiếng Việt giải thích khóa/transaction, không thêm thư viện, không ghi trực tiếp repository từ controller | Giữ các phần đạt, không refactor cơ học; cần review độc lập và kiểm UI thật trước Done. |
+
+Đối chiếu theo UMLet trong bộ hồ sơ Object Design đã có và MC v0.5 mục 6–8. Business Rules v1.3 được truy qua BR-ID trong MC/Refined Use Cases; file BR gốc chưa truy xuất được ở phiên kiểm chứng này. Không xác nhận 51 Scenario E2E từ test fixture. Còn mở: tranh chấp nhập hàng/dừng bán xen kẽ, va chạm mã order có chủ đích, crash/restart tiến trình thật và ORD lịch sử, browser production, các route/lookup/simulator chờ chốt. Chưa PR, chưa merge, chưa Done.

@@ -1,5 +1,6 @@
 package vn.edu.qnu.toolstore.cart.domain;
 
+import org.springframework.modulith.NamedInterface;
 import jakarta.persistence.AttributeOverride;
 import jakarta.persistence.Column;
 import jakarta.persistence.Embeddable;
@@ -8,6 +9,7 @@ import java.util.Objects;
 import org.salespointframework.catalog.Product.ProductIdentifier;
 
 @Embeddable
+@NamedInterface(name = "domain", propagate = false)
 public class CartLine {
 
     @Embedded

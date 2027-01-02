@@ -104,4 +104,3 @@ public final class CartSaleBrowser implements AutoCloseable {
         client.close();
     }
 }
-
