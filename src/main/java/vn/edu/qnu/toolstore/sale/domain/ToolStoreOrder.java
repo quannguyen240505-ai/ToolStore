@@ -27,6 +27,7 @@ import org.salespointframework.useraccount.UserAccount.UserAccountIdentifier;
 @Entity
 // Giữ định danh vật lý đã có của hierarchy Order từ M03; không cần bỏ CHECK hoặc đổi dữ liệu dtype.
 @DiscriminatorValue("M03_TOOL_STORE_ORDER")
+@org.springframework.modulith.NamedInterface(value = "order-read", propagate = false)
 public class ToolStoreOrder extends Order {
     @Column(name = "sale_attempt_id", unique = true, updatable = false)
     private UUID attemptId;

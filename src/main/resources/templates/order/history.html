@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Đơn hàng / Lịch sử bán hàng',${role},'orders',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="ts-order d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h1>Lịch sử bán hàng</h1>
+            <p class="ts-muted mb-0" th:text="${role == 'STAFF' ? 'Xem các đơn hàng do chính tài khoản của bạn thực hiện.' : 'Xem các đơn hàng đã hoàn tất của cửa hàng.'}"></p>
+        </div>
+        <a class="ts-button ts-button--primary" th:href="@{/orders/lookup}">
+            <svg th:replace="~{fragments/components/icon :: icon('search')}"></svg>Tra cứu bằng mã
+        </a>
+    </div>
+    <th:block th:if="${queryError != null}">
+        <div th:replace="~{fragments/components/alert :: alert(${queryError},'danger')}"></div>
+        <div>
+            <a class="ts-button" th:href="@{/orders}">Về trang đầu</a>
+        </div>
+    </th:block>
+    <section th:unless="${queryError != null}" class="ts-panel">
+        <div class="d-flex justify-content-between align-items-center gap-2 mb-3">
+            <h2 class="mb-0">Đơn hàng đã hoàn tất</h2>
+            <span class="ts-muted" th:text="|${total} đơn|"></span>
+        </div>
+        <div class="ts-table-wrap">
+            <table class="ts-table">
+                <thead>
+                    <tr>
+                        <th>Mã đơn hàng</th>
+                        <th>Người bán</th>
+                        <th>Thời điểm</th>
+                        <th>Trạng thái</th>
+                        <th class="text-end">Tổng tiền</th>
+                        <th>Thao tác</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    <tr th:each="row : ${rows}" data-order-row>
+                        <td class="fw-semibold text-nowrap" th:text="${row.code}"></td>
+                        <td th:text="${row.sellerName}"></td>
+                        <td class="text-nowrap" th:text="${#temporals.format(row.soldAt,'dd/MM/yyyy HH:mm','Asia/Ho_Chi_Minh')}"></td>
+                        <td>
+                            <span th:replace="~{fragments/components/badge :: badge('Hoàn tất','success')}"></span>
+                        </td>
+                        <td class="text-end text-nowrap fw-semibold" th:text="|${#numbers.formatInteger(row.totalVnd,1,'POINT')} ₫|"></td>
+                        <td>
+                            <a class="ts-button" th:href="@{/orders/{code}(code=${row.code})}">Chi tiết</a>
+                        </td>
+                    </tr>
+                    <tr th:if="${#lists.isEmpty(rows)}">
+                        <td colspan="6">
+                            <div th:replace="~{fragments/components/empty-state :: empty('Chưa có đơn hàng trong phạm vi của bạn.','Không có dữ liệu tại trang này.')}"></div>
+                        </td>
+                    </tr>
+                </tbody>
+            </table>
+        </div>
+        <div th:if="${totalPages > 1 or currentPage > 1}" th:insert="~{fragments/components/pagination :: pagination(${currentPage},${totalPages},${previousUrl},${nextUrl})}"></div>
+    </section>
+</section>
+</body>
+</html>

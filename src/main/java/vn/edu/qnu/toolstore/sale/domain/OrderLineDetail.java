@@ -8,6 +8,7 @@ import org.salespointframework.catalog.Product.ProductIdentifier;
 
 /** Dữ liệu lịch sử bổ sung cho native OrderLine, không truy xuất catalog khi xem đơn. */
 @Embeddable
+@org.springframework.modulith.NamedInterface(value = "order-read", propagate = false)
 public class OrderLineDetail {
     @Embedded
     @AttributeOverride(name = "productId", column = @Column(name = "product_id", nullable = false))

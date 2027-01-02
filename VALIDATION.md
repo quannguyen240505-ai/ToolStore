@@ -587,3 +587,76 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   (#11–#15, #20), ORD (#16–#17, #19) và System Integration Test (#21) chưa
   nằm trong phạm vi thực thi của Issue #18 và giữ trạng thái chờ tới khi tích
   hợp đầy đủ trên `develop`.
+
+## Issue #16-17 - Order Management - 02/01/2027
+
+### Phạm vi
+
+- UC-ORD-01: Lịch sử bán hàng.
+- UC-ORD-02: Chi tiết đơn hàng.
+- UC-ORD-03: Tra cứu đơn hàng bằng mã.
+- ORD-08: Giới hạn lượt tra cứu.
+- Tích hợp dữ liệu đơn hàng từ SALE theo Named Interface.
+- Phân quyền OWNER, MANAGER và STAFF.
+- Không bổ sung thao tác sửa, huỷ hoặc xoá đơn hàng.
+
+### Checkpoint và môi trường
+
+- Branch: feat/order-management.
+- Baseline HEAD: 71a090a.
+- Develop tích hợp CART/SALE: 3bf5e5c (PR #32).
+- Working tree đã áp dụng ORD-17C.
+- Java 25, Maven 3.9.16, MySQL 8.0.45.
+- Maven clean verify, profile mysql-it.
+
+### Kết quả kiểm thử
+
+- Unit và Architecture Test: 145/145 PASS.
+- MySQL Integration Test: 124/124 PASS.
+- Full Regression: 269/269 PASS.
+- Failures: 0; Errors: 0; Skipped: 0.
+- OrderQueryIT: 1/1 PASS.
+- OrderLookupRateLimiterTest: 2/2 PASS.
+- ToolStoreArchitectureTest: 1/1 PASS.
+- CartSaleRouteIT: 2/2 PASS.
+- SaleAccountHandoffIT: 20/20 PASS.
+- Chrome QA: CASH và BANK_TRANSFER PASS.
+- Maven BUILD SUCCESS trong 01 phút 22 giây.
+- Hoàn thành: 14:08:21 ngày 02/01/2027.
+
+### Code Coverage
+
+JaCoCo phân tích 163 lớp:
+
+- Instruction Coverage: 91.40%.
+- Branch Coverage: 71.91%.
+- Line Coverage: 91.32%.
+- Complexity Coverage: 70.56%.
+- Method Coverage: 94.59%.
+- Class Coverage: 99.39%.
+
+Các tỷ lệ trên thuộc toàn bộ ứng dụng tại checkpoint
+kiểm thử, không phải độ bao phủ riêng module ORD.
+
+### Kiểm thử tích hợp và chất lượng mã nguồn
+
+- Kiểm chứng quyền xem lịch sử, tra cứu và chi tiết đơn.
+- Kiểm chứng bảo toàn dữ liệu snapshot của đơn hàng.
+- Kiểm chứng giới hạn lượt tra cứu và phân trang.
+- Kiểm chứng luồng bán hàng tiền mặt và chuyển khoản.
+- Kiểm chứng Fault Injection và Rollback qua bộ test SALE.
+- Chuẩn hóa 17 file trong ORD-17C.
+- Không tái hiện lỗi Windows Chrome Cleanup ở lần chạy cuối.
+- Full Regression sau chuẩn hóa code: PASS.
+
+### Trạng thái bàn giao
+
+- Local Implementation: PASS.
+- Local Full Regression: PASS.
+- Local Browser QA: đã kiểm chứng.
+- Remote CI và Pull Request ORD: chờ thực hiện.
+- System Integration Acceptance: chờ thực hiện.
+- Crash/Restart Recovery trên JVM thực: chờ kiểm chứng.
+- Final Release Acceptance: chưa kết luận.
+
+Tài liệu chi tiết: docs/ORD_ORDER_QUERY.md.
