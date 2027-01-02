@@ -1,3 +1,7 @@
+# ToolStore — Validation & Release Evidence
+
+> Kết quả hiện hành: xem mục **Final Release v1.0.0** bên cuối file. Các mục trước đó là lịch sử tại từng checkpoint, kể cả trạng thái "chờ" tại thời điểm ghi; không dùng chúng thay cho kết luận release. Lịch sử evidence được giữ nguyên.
+
 # Foundation validation — 29/12/2026 (Asia/Ho_Chi_Minh)
 
 Kết quả validation gói M01–M02 ban đầu (lịch sử). Xem kết quả CI M03 ở cuối file.
@@ -732,3 +736,46 @@ Test bổ sung:
   không thay thế kiểm thử crash recovery toàn diện.
 - Final Pull Request, Remote CI và Review: chờ thực hiện.
 - Final Release Acceptance: chưa kết luận.
+
+## Final Release v1.0.0 — 02/01/2027 (Asia/Ho_Chi_Minh)
+
+### Release gate và baseline
+
+- [PR #36](https://github.com/quannguyen240505-ai/ToolStore/pull/36): develop → main, Merge Commit thành công.
+- Develop checkpoint: `b1ce69d48049f7fdeac958fd56c0ca94b35d610f`.
+- Independent review: Bùi Minh Quốc (`buiminhquoc2004-collab`) APPROVED checkpoint trên lúc 16:52 (UTC+7).
+- Main checkpoint đã nghiệm thu: `d7b90d9815974c8d15cb803898fb37d698902675`.
+- [GitHub Compare](https://github.com/quannguyen240505-ai/ToolStore/compare/b1ce69d48049f7fdeac958fd56c0ca94b35d610f...d7b90d9815974c8d15cb803898fb37d698902675): 0 file khác biệt (so sánh develop với main sau merge), ahead 2, behind 0; không khẳng định đã đối chiếu trực tiếp tree SHA.
+- Version v1.0.0 là nhãn bàn giao đồ án, POM giữ `0.0.1-SNAPSHOT`. Theo quyết định nhóm trưởng, không yêu cầu Git tag. Các cập nhật chỉ tài liệu sau release không thay thế checkpoint mã nguồn đã nghiệm thu.
+
+### CI và kiểm thử
+
+| Checkpoint | Workflow | Kết quả |
+| --- | --- | --- |
+| Develop | [53276921231](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53276921231) | SUCCESS |
+| Release PR | [53280498746](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53280498746) | SUCCESS |
+| Main | [53285241334](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53285241334) | SUCCESS |
+
+Main CI job [165016991624](https://github.com/quannguyen240505-ai/ToolStore/actions/runs/53285241334/job/165016991624) checkout đúng `d7b90d9815974c8d15cb803898fb37d698902675`. Log tổng kết:
+
+```text
+Tests run: 145, Failures: 0, Errors: 0, Skipped: 0
+CHROME QA PASS: hai luồng bán hàng thật, 4 dialog, tiền thiếu, chuyển khoản, giỏ rỗng
+Tests run: 125, Failures: 0, Errors: 0, Skipped: 0
+BUILD SUCCESS
+```
+
+| Loại kiểm thử | Tổng | PASS | Failure | Error | Skipped |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Unit & Architecture | 145 | 145 | 0 | 0 | 0 |
+| MySQL Integration | 125 | 125 | 0 | 0 | 0 |
+| Tổng | 270 | 270 | 0 | 0 | 0 |
+
+JDK 25, Maven Wrapper 3.9.16, MySQL native 8.0.45; cấu hình CI và profile `mysql-it` trong source. Job build thành công, bước xuất JAR và test/coverage evidence đều SUCCESS. Chrome E2E đã nằm trong phạm vi kiểm thử tích hợp, không cộng thêm vào tổng 270. Artifact `toolstore-jar` và `test-evidence` tại run Main CI là nguồn tải minh chứng (có thời hạn lưu). Chỉ sử dụng số liệu JaCoCo từ artifact đúng checkpoint khi lập báo cáo; không sao chép tỷ lệ ORD hoặc checkpoint trung gian thành coverage cuối.
+
+### Kết luận và giới hạn
+
+- Final Release code: PASS theo independent review, CI và so sánh file giữa checkpoint develop/main.
+- Kiểm thử runtime/persistence sau restart đã được nhóm ghi nhận thủ công tại SYS-21; không phải kiểm thử crash recovery giữa transaction.
+- 270 test PASS không chứng minh từng Scenario (148) hoặc Business Rule (93) đã được chạy độc lập. Traceability và mức evidence trực tiếp/gián tiếp/còn thiếu cần trình bày riêng trong 07. Testing và báo cáo.
+- Không phát hành ra môi trường production hoặc triển khai thêm nghiệp vụ. Không thay đổi mã nghiệp vụ, cấu hình, dependency hay schema để cập nhật tài liệu.
