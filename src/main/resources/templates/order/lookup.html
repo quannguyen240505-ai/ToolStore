@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Đơn hàng / Tra cứu',${role},'orders',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="ts-order d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h1>Tra cứu đơn hàng bằng mã</h1>
+            <p class="ts-muted mb-0">Nhập mã đơn chính xác để xem thông tin được phép.</p>
+        </div>
+        <a class="ts-button" th:href="@{/orders}">Lịch sử bán hàng</a>
+    </div>
+    <section class="ts-panel">
+        <form method="get" th:action="@{/orders/lookup}" class="ts-order__lookup">
+            <input type="hidden" name="submitted" value="1">
+            <div class="flex-grow-1">
+                <label class="form-label" for="lookup-code">Mã đơn hàng</label>
+                <input class="form-control" id="lookup-code" name="code" th:value="${code}" placeholder="DH-XXXXXXXX"
+                       autocomplete="off" spellcheck="false" aria-describedby="lookup-hint">
+            </div>
+            <button class="ts-button ts-button--primary" type="submit"><svg th:replace="~{fragments/components/icon :: icon('search')}"></svg>Tra cứu</button>
+        </form>
+        <p class="ts-muted small mt-2 mb-0" id="lookup-hint">Mã gồm DH- và 8 ký tự chữ in hoa hoặc chữ số.</p>
+        <th:block th:if="${queryError != null}">
+            <div class="mt-3">
+                <div th:replace="~{fragments/components/alert :: alert(${queryError},'danger')}"></div>
+            </div>
+        </th:block>
+    </section>
+    <th:block th:if="${order != null}">
+        <th:block th:if="${fullDetail}">
+            <div th:replace="~{order/fragments :: full(${order})}"></div>
+        </th:block>
+        <th:block th:unless="${fullDetail}">
+            <div th:replace="~{order/fragments :: summary(${order})}"></div>
+        </th:block>
+    </th:block>
+    <section th:if="${order == null and queryError == null}" class="ts-panel">
+        <div th:replace="~{fragments/components/empty-state :: empty('Chưa có kết quả tra cứu','Nhập mã đơn hàng để xem thông tin.')}"></div>
+    </section>
+</section>
+</body>
+</html>

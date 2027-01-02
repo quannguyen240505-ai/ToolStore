@@ -61,6 +61,11 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.POST, "/inventory/receipts", "/inventory/receipts/*/add", "/inventory/receipts/*/update",
                                 "/inventory/receipts/*/remove", "/inventory/receipts/*/note", "/inventory/receipts/*/cancel",
                                 "/inventory/receipts/*/confirm").hasAnyRole("OWNER", "MANAGER")
+                        // UC-CART-01 và UC-SALE-01: chỉ mở đúng route đã thống nhất cho STAFF.
+                        .requestMatchers(HttpMethod.GET, "/cart", "/sale/checkout", "/sale/result").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.POST, "/cart/mutate", "/sale/prepare", "/sale/start",
+                                "/sale/method", "/sale/cash", "/sale/transfer", "/sale/confirm", "/sale/end").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, "/orders", "/orders/lookup", "/orders/*").hasAnyRole("OWNER", "MANAGER", "STAFF")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {

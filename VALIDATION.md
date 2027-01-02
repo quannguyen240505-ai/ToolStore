@@ -587,3 +587,148 @@ phân hệ hay security. Các bước đó thuộc implementation của service.
   (#11–#15, #20), ORD (#16–#17, #19) và System Integration Test (#21) chưa
   nằm trong phạm vi thực thi của Issue #18 và giữ trạng thái chờ tới khi tích
   hợp đầy đủ trên `develop`.
+
+## Issue #16-17 - Order Management - 02/01/2027
+
+### Phạm vi
+
+- UC-ORD-01: Lịch sử bán hàng.
+- UC-ORD-02: Chi tiết đơn hàng.
+- UC-ORD-03: Tra cứu đơn hàng bằng mã.
+- ORD-08: Giới hạn lượt tra cứu.
+- Tích hợp dữ liệu đơn hàng từ SALE theo Named Interface.
+- Phân quyền OWNER, MANAGER và STAFF.
+- Không bổ sung thao tác sửa, huỷ hoặc xoá đơn hàng.
+
+### Checkpoint và môi trường
+
+- Branch: feat/order-management.
+- Baseline HEAD: 71a090a.
+- Develop tích hợp CART/SALE: 3bf5e5c (PR #32).
+- Working tree đã áp dụng ORD-17C.
+- Java 25, Maven 3.9.16, MySQL 8.0.45.
+- Maven clean verify, profile mysql-it.
+
+### Kết quả kiểm thử
+
+- Unit và Architecture Test: 145/145 PASS.
+- MySQL Integration Test: 124/124 PASS.
+- Full Regression: 269/269 PASS.
+- Failures: 0; Errors: 0; Skipped: 0.
+- OrderQueryIT: 1/1 PASS.
+- OrderLookupRateLimiterTest: 2/2 PASS.
+- ToolStoreArchitectureTest: 1/1 PASS.
+- CartSaleRouteIT: 2/2 PASS.
+- SaleAccountHandoffIT: 20/20 PASS.
+- Chrome QA: CASH và BANK_TRANSFER PASS.
+- Maven BUILD SUCCESS trong 01 phút 22 giây.
+- Hoàn thành: 14:08:21 ngày 02/01/2027.
+
+### Code Coverage
+
+JaCoCo phân tích 163 lớp:
+
+- Instruction Coverage: 91.40%.
+- Branch Coverage: 71.91%.
+- Line Coverage: 91.32%.
+- Complexity Coverage: 70.56%.
+- Method Coverage: 94.59%.
+- Class Coverage: 99.39%.
+
+Các tỷ lệ trên thuộc toàn bộ ứng dụng tại checkpoint
+kiểm thử, không phải độ bao phủ riêng module ORD.
+
+### Kiểm thử tích hợp và chất lượng mã nguồn
+
+- Kiểm chứng quyền xem lịch sử, tra cứu và chi tiết đơn.
+- Kiểm chứng bảo toàn dữ liệu snapshot của đơn hàng.
+- Kiểm chứng giới hạn lượt tra cứu và phân trang.
+- Kiểm chứng luồng bán hàng tiền mặt và chuyển khoản.
+- Kiểm chứng Fault Injection và Rollback qua bộ test SALE.
+- Chuẩn hóa 17 file trong ORD-17C.
+- Không tái hiện lỗi Windows Chrome Cleanup ở lần chạy cuối.
+- Full Regression sau chuẩn hóa code: PASS.
+
+### Trạng thái bàn giao
+
+- Local Implementation: PASS.
+- Local Full Regression: PASS.
+- Local Browser QA: đã kiểm chứng.
+- Remote CI và Pull Request ORD: chờ thực hiện.
+- System Integration Acceptance: chờ thực hiện.
+- Crash/Restart Recovery trên JVM thực: chờ kiểm chứng.
+- Final Release Acceptance: chưa kết luận.
+
+Tài liệu chi tiết: docs/ORD_ORDER_QUERY.md.
+
+## SYS-21 - System Integration Acceptance
+
+Ngày nghiệm thu: 02/01/2027.
+
+### Checkpoint
+
+- Issue: #21.
+- Branch: `test/system-integration-acceptance`.
+- Baseline: `6f6c27b406f56f60d2f5783f868a0d7c69699c05`.
+- PR #34 đã merge vào develop.
+- Develop CI: 269/269 PASS.
+
+### Final Regression
+
+| Nhóm kiểm thử | Tổng | PASS | Failures | Errors | Skipped |
+|---|---:|---:|---:|---:|---:|
+| Unit Test | 145 | 145 | 0 | 0 | 0 |
+| Integration Test | 125 | 125 | 0 | 0 | 0 |
+| Tổng cộng | 270 | 270 | 0 | 0 | 0 |
+
+- Surefire: 37 suites.
+- Failsafe: 21 suites.
+- Maven clean verify, profile mysql-it: BUILD SUCCESS.
+- Chrome E2E: CASH và BANK_TRANSFER PASS.
+- Architecture Verification: PASS.
+
+### Kiểm thử đồng thời INV và SALE
+
+Test bổ sung:
+
+`SaleAccountHandoffIT.concurrentReceiptAndSalePreserveStockAndCommittedRecords`
+
+- Tồn kho ban đầu: 5.
+- Nhập thêm: 10.
+- Bán: 2.
+- Tồn kho cuối: 13.
+- Phiếu nhập và Checkout đều COMPLETED.
+- Đúng một đơn hàng và một khoản thanh toán.
+- Giỏ hàng được làm rỗng sau khi bán.
+- Không thay đổi Production Code, Schema hoặc Dependency.
+
+### Runtime và Persistence
+
+- Executable JAR chạy độc lập trên Java 25 và MySQL.
+- Hibernate Schema Validation thành công.
+- Kiểm tra thủ công sau khi khởi động lại ứng dụng:
+  ACC, PRD, INV, CART, SALE và ORD đều bảo toàn dữ liệu
+  trong phạm vi dữ liệu demo đã đối chiếu.
+- Không sử dụng Database kiểm thử để chạy demo.
+
+### Evidence
+
+- RegressionSummary.json.
+- Surefire và Failsafe XML Reports.
+- cart-sale-chrome.log.
+- Concurrency Diff.
+- Runtime Restart Evidence.
+- SHA256 của JAR sau Final Regression:
+  `7B132A719FE32F918CDB6F75F339B4A7DD9A383685B66F3B8C153FB456EE8510`.
+
+### Giới hạn và trạng thái bàn giao
+
+- Local System Integration Acceptance: PASS.
+- Requirements Traceability: đã liên kết yêu cầu cấp hệ thống
+  với các Test Class và Test Method tiêu biểu.
+- Chưa xác nhận riêng lẻ toàn bộ 93 Business Rules
+  và 148 Scenario chỉ từ kết quả Regression.
+- Runtime Persistence là kiểm thử thủ công sau restart,
+  không thay thế kiểm thử crash recovery toàn diện.
+- Final Pull Request, Remote CI và Review: chờ thực hiện.
+- Final Release Acceptance: chưa kết luận.

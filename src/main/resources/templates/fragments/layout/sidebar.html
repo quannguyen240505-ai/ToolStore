@@ -1,36 +1,62 @@
-<aside xmlns:th="http://www.thymeleaf.org" class="ts-sidebar" th:fragment="sidebar(role, active, links, preview, accountActions)">
+<aside xmlns:th="http://www.thymeleaf.org" class="ts-sidebar"
+    th:fragment="sidebar(role, active, links, preview, accountActions)">
     <div th:replace="~{fragments/layout/brand :: brand}"></div>
     <nav th:if="${role != null and !role.isEmpty()}" class="ts-nav" aria-label="Điều hướng cửa hàng">
         <a th:if="${!preview}" class="ts-nav__item" th:href="@{/}"
-           th:attr="aria-current=${active == 'home' ? 'page' : null}">
+            th:attr="aria-current=${active == 'home' ? 'page' : null}">
             <svg th:replace="~{fragments/components/icon :: icon('home')}"></svg><span>Trang chủ</span>
         </a>
         <div class="ts-nav__group">CỬA HÀNG</div>
         <th:block th:if="${role == 'STAFF'}">
-            <th:block th:replace="~{fragments/layout/nav-item :: item('cart','Bán hàng tại quầy',${active},${links},${preview})}"></th:block>
+            <a th:unless="${preview}" class="ts-nav__item" th:href="@{/cart}"
+                th:attr="aria-current=${active == 'cart' ? 'page' : null}">
+                <svg th:replace="~{fragments/components/icon :: icon('cart')}"></svg>
+                <span>Bán hàng tại quầy</span>
+            </a>
+            <span th:if="${preview}" class="ts-nav__item" aria-disabled="true">
+                <svg th:replace="~{fragments/components/icon :: icon('cart')}"></svg>
+                <span>Bán hàng tại quầy</span>
+            </span>
         </th:block>
         <th:block th:if="${role == 'OWNER' or role == 'MANAGER' or role == 'STAFF'}">
-            <th:block th:replace="~{fragments/layout/nav-item :: item('products','Sản phẩm',${active},${links},${preview})}"></th:block>
-            <th:block th:replace="~{fragments/layout/nav-item :: item('inventory','Tồn kho',${active},${links},${preview})}"></th:block>
+            <th:block
+                th:replace="~{fragments/layout/nav-item :: item('products','Sản phẩm',${active},${links},${preview})}">
+            </th:block>
+            <th:block
+                th:replace="~{fragments/layout/nav-item :: item('inventory','Tồn kho',${active},${links},${preview})}">
+            </th:block>
             <th:block th:if="${role != 'STAFF'}">
-                <a th:if="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item" th:href="@{/inventory/receipts}"
-                   th:attr="aria-current=${active == 'receipts' ? 'page' : null}">
+                <a th:if="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item"
+                    th:href="@{/inventory/receipts}" th:attr="aria-current=${active == 'receipts' ? 'page' : null}">
                     <svg th:replace="~{fragments/components/icon :: icon('history')}"></svg><span>Lịch sử nhập hàng</span>
                 </a>
-                <span th:unless="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item" aria-disabled="true">
+                <span th:unless="${!preview and links != null and links.get('inventory') != null}" class="ts-nav__item"
+                    aria-disabled="true">
                     <svg th:replace="~{fragments/components/icon :: icon('history')}"></svg><span>Lịch sử nhập hàng</span>
                 </span>
             </th:block>
-            <th:block th:replace="~{fragments/layout/nav-item :: item('orders','Đơn hàng',${active},${links},${preview})}"></th:block>
+            <a th:unless="${preview}" class="ts-nav__item" th:href="@{/orders}"
+                th:attr="aria-current=${active == 'orders' ? 'page' : null}">
+                <svg th:replace="~{fragments/components/icon :: icon('receipt')}"></svg><span>Đơn hàng</span>
+            </a>
+            <span th:if="${preview}" class="ts-nav__item" aria-disabled="true">
+                <svg th:replace="~{fragments/components/icon :: icon('receipt')}"></svg><span>Đơn hàng</span>
+            </span>
         </th:block>
         <th:block th:if="${role == 'OWNER'}">
             <div class="ts-nav__group">QUẢN TRỊ</div>
-            <th:block th:replace="~{fragments/layout/nav-item :: item('account','Tài khoản',${active},${links},${preview})}"></th:block>
+            <th:block
+                th:replace="~{fragments/layout/nav-item :: item('account','Tài khoản',${active},${links},${preview})}">
+            </th:block>
         </th:block>
     </nav>
     <div class="ts-sidebar__account">
-        <span th:if="${preview}" class="ts-nav__item" aria-disabled="true"><svg th:replace="~{fragments/components/icon :: icon('lock')}"></svg><span>Đổi mật khẩu</span></span>
-        <span th:if="${preview}" class="ts-nav__item" aria-disabled="true"><svg th:replace="~{fragments/components/icon :: icon('logout')}"></svg><span>Đăng xuất</span></span>
-        <th:block th:unless="${preview}"><th:block th:replace="${accountActions}"></th:block></th:block>
+        <span th:if="${preview}" class="ts-nav__item" aria-disabled="true"><svg
+                th:replace="~{fragments/components/icon :: icon('lock')}"></svg><span>Đổi mật khẩu</span></span>
+        <span th:if="${preview}" class="ts-nav__item" aria-disabled="true"><svg
+                th:replace="~{fragments/components/icon :: icon('logout')}"></svg><span>Đăng xuất</span></span>
+        <th:block th:unless="${preview}">
+            <th:block th:replace="${accountActions}"></th:block>
+        </th:block>
     </div>
 </aside>
