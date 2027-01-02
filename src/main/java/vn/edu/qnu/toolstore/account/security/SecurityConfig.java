@@ -65,6 +65,7 @@ public class SecurityConfig {
                         .requestMatchers(HttpMethod.GET, "/cart", "/sale/checkout", "/sale/result").hasRole("STAFF")
                         .requestMatchers(HttpMethod.POST, "/cart/mutate", "/sale/prepare", "/sale/start",
                                 "/sale/method", "/sale/cash", "/sale/transfer", "/sale/confirm", "/sale/end").hasRole("STAFF")
+                        .requestMatchers(HttpMethod.GET, "/orders", "/orders/lookup", "/orders/*").hasAnyRole("OWNER", "MANAGER", "STAFF")
                         .anyRequest().denyAll())
                 .exceptionHandling(errors -> errors
                         .authenticationEntryPoint((request, response, exception) -> {

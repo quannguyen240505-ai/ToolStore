@@ -7,6 +7,7 @@ import jakarta.persistence.Enumerated;
 
 /** Dữ liệu thanh toán đã hợp lệ; không phải một giao dịch Order hoặc Accountancy. */
 @Embeddable
+@org.springframework.modulith.NamedInterface(value = "order-read", propagate = false)
 public class PaymentInfo {
 
     @Enumerated(EnumType.STRING)

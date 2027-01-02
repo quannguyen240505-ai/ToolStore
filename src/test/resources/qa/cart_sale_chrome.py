@@ -235,13 +235,34 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         assert not critical, critical
         print("CHROME QA PASS: hai luồng bán hàng thật, 4 dialog, tiền thiếu, chuyển khoản, giỏ rỗng", flush=True)
     finally:
-        if session:
-            try:
-                command("DELETE", "")
-            except Exception:
-                pass
-        process.terminate()
         try:
-            process.wait(timeout=5)
-        except subprocess.TimeoutExpired:
-            process.kill()
+            if session:
+                command("DELETE", "")
+        finally:
+            # Dừng ChromeDriver và chờ tiến trình kết thúc.
+            if process.poll() is None:
+                process.terminate()
+                try:
+                    process.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    process.kill()
+                    process.wait(timeout=5)
+
+            # Chờ Windows giải phóng file trong Chrome Profile.
+            # Không bỏ qua lỗi cleanup nếu hết số lần thử.
+            for attempt in range(20):
+                try:
+                    shutil.rmtree(profile)
+                    break
+                except FileNotFoundError:
+                    if not Path(profile).exists():
+                        break
+                    raise
+                except PermissionError as ex:
+                    if (
+                        os.name != "nt"
+                        or getattr(ex, "winerror", None) not in (32, 33)
+                        or attempt == 19
+                    ):
+                        raise
+                    time.sleep(0.25)

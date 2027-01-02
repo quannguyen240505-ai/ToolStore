@@ -1,0 +1,24 @@
+<!doctype html>
+<html lang="vi" xmlns:th="http://www.thymeleaf.org"
+      th:replace="~{layouts/main :: layout('Đơn hàng / Chi tiết',${role},'orders',${userName},${links},false,~{account/actions :: actions(false)},~{::content})}">
+<body>
+<section th:fragment="content" class="ts-order d-grid gap-3">
+    <div class="d-flex justify-content-between align-items-center flex-wrap gap-3">
+        <div>
+            <h1>Chi tiết đơn hàng</h1>
+            <div th:if="${order != null}" class="d-flex align-items-center gap-2">
+                <strong th:text="${order.code}"></strong>
+                <span th:replace="~{fragments/components/badge :: badge('Hoàn tất','success')}"></span>
+            </div>
+        </div>
+        <a class="ts-button" th:href="@{/orders}">Quay lại lịch sử</a>
+    </div>
+    <th:block th:if="${queryError != null}">
+        <div th:replace="~{fragments/components/alert :: alert(${queryError},'danger')}"></div>
+    </th:block>
+    <th:block th:if="${order != null}">
+        <div th:replace="~{order/fragments :: full(${order})}"></div>
+    </th:block>
+</section>
+</body>
+</html>

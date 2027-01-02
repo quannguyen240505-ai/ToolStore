@@ -1,0 +1,108 @@
+<th:block xmlns:th="http://www.thymeleaf.org">
+    <!-- Kết quả giới hạn chỉ chứa đúng bốn trường, không có dữ liệu chi tiết trong DOM. -->
+    <section th:fragment="summary(order)" class="ts-panel" data-order-summary>
+        <h2>Kết quả tra cứu</h2>
+        <dl class="ts-inventory__meta mb-0">
+            <div>
+                <dt>Mã đơn hàng</dt>
+                <dd th:text="${order.code}"></dd>
+            </div>
+            <div>
+                <dt>Thời điểm</dt>
+                <dd th:text="${#temporals.format(order.soldAt,'dd/MM/yyyy HH:mm','Asia/Ho_Chi_Minh')}"></dd>
+            </div>
+            <div>
+                <dt>Trạng thái</dt>
+                <dd>
+                    <span th:replace="~{fragments/components/badge :: badge('Hoàn tất','success')}"></span>
+                </dd>
+            </div>
+            <div>
+                <dt>Tổng tiền</dt>
+                <dd class="fw-bold" th:text="|${#numbers.formatInteger(order.totalVnd,1,'POINT')} ₫|"></dd>
+            </div>
+        </dl>
+    </section>
+    <div th:fragment="full(order)" class="ts-order__detail" data-order-detail>
+        <div class="d-grid gap-3">
+            <section class="ts-panel">
+                <h2>Thông tin đơn hàng</h2>
+                <dl class="ts-inventory__meta mb-0">
+                    <div>
+                        <dt>Mã đơn hàng</dt>
+                        <dd th:text="${order.code}"></dd>
+                    </div>
+                    <div>
+                        <dt>Người bán</dt>
+                        <dd th:text="${order.sellerName}"></dd>
+                    </div>
+                    <div>
+                        <dt>Thời điểm</dt>
+                        <dd th:text="${#temporals.format(order.soldAt,'dd/MM/yyyy HH:mm','Asia/Ho_Chi_Minh')}"></dd>
+                    </div>
+                    <div>
+                        <dt>Trạng thái</dt>
+                        <dd>
+                            <span th:replace="~{fragments/components/badge :: badge('Hoàn tất','success')}"></span>
+                        </dd>
+                    </div>
+                </dl>
+            </section>
+            <section class="ts-panel">
+                <h2>Chi tiết sản phẩm</h2>
+                <div class="ts-table-wrap">
+                    <table class="ts-table">
+                        <thead>
+                            <tr>
+                                <th>Sản phẩm</th>
+                                <th class="text-end">Đơn giá lúc bán</th>
+                                <th class="text-end">Số lượng</th>
+                                <th class="text-end">Thành tiền</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            <tr th:each="line : ${order.lines}">
+                                <td>
+                                    <strong th:text="${line.name}"></strong>
+                                    <div class="ts-muted small" th:text="${line.sku}"></div>
+                                </td>
+                                <td class="text-end text-nowrap" th:text="|${#numbers.formatInteger(line.unitPriceVnd,1,'POINT')} ₫|"></td>
+                                <td class="text-end" th:text="${line.quantity}"></td>
+                                <td class="text-end text-nowrap fw-semibold" th:text="|${#numbers.formatInteger(line.lineTotalVnd,1,'POINT')} ₫|"></td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+                <div class="ts-order__total">
+                    <span>Tổng tiền</span><strong th:text="|${#numbers.formatInteger(order.totalVnd,1,'POINT')} ₫|"></strong>
+                </div>
+            </section>
+        </div>
+        <section class="ts-panel ts-order__payment">
+            <h2>Thanh toán</h2>
+            <dl class="ts-order__payment-fields mb-0">
+                <div>
+                    <dt>Phương thức</dt>
+                    <dd th:text="${order.paymentMethod.name() == 'CASH' ? 'Tiền mặt' : 'Chuyển khoản mô phỏng'}"></dd>
+                </div>
+                <th:block th:if="${order.paymentMethod.name() == 'CASH'}">
+                    <div>
+                        <dt>Tiền khách đưa</dt>
+                        <dd th:text="|${#numbers.formatInteger(order.cashReceivedVnd,1,'POINT')} ₫|"></dd>
+                    </div>
+                    <div>
+                        <dt>Tiền thừa</dt>
+                        <dd th:text="|${#numbers.formatInteger(order.changeVnd,1,'POINT')} ₫|"></dd>
+                    </div>
+                </th:block>
+                <div th:if="${order.paymentMethod.name() == 'BANK_TRANSFER'}">
+                    <dt>Mã giao dịch mô phỏng</dt>
+                    <dd th:text="${order.simulatedTransactionCode}"></dd>
+                </div>
+            </dl>
+            <div class="ts-order__total">
+                <span>Tổng tiền</span><strong th:text="|${#numbers.formatInteger(order.totalVnd,1,'POINT')} ₫|"></strong>
+            </div>
+        </section>
+    </div>
+</th:block>

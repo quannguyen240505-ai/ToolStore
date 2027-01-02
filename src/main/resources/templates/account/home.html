@@ -25,6 +25,11 @@
                     <div><h3>Tồn kho</h3><p>Tra cứu số lượng tồn và tình trạng hàng hóa.</p></div>
                     <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
                 </a>
+                <a class="ts-home__action" th:href="@{/orders}">
+                    <span class="ts-home__icon"><svg th:replace="~{fragments/components/icon :: icon('receipt')}"></svg></span>
+                    <div><h3>Đơn hàng</h3><p>Xem lịch sử bán hàng và tra cứu theo mã đơn.</p></div>
+                    <svg th:replace="~{fragments/components/icon :: icon('arrow')}"></svg>
+                </a>
                 <a th:if="${role == 'OWNER' and links != null and links.get('account') != null}" class="ts-home__action"
                    th:href="@{${links.get('account')}}">
                     <span class="ts-home__icon"><svg th:replace="~{fragments/components/icon :: icon('users')}"></svg></span>

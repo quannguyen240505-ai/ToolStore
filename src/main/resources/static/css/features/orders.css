@@ -1,0 +1,61 @@
+.ts-order__lookup {
+    display: flex;
+    align-items: flex-end;
+    gap: 12px;
+    max-width: 660px;
+}
+
+.ts-order__lookup input {
+    min-height: 40px;
+}
+
+.ts-order__detail {
+    display: grid;
+    grid-template-columns: minmax(0, 2fr) minmax(240px, 1fr);
+    align-items: start;
+    gap: 16px;
+}
+
+.ts-order__payment-fields {
+    display: grid;
+    gap: 16px;
+    overflow-wrap: anywhere;
+}
+
+.ts-order__payment-fields dt {
+    color: var(--ts-muted);
+    font-size: .875rem;
+    font-weight: 500;
+}
+
+.ts-order__payment-fields dd {
+    font-weight: 600;
+    margin: 4px 0 0;
+}
+
+.ts-order__total {
+    display: flex;
+    justify-content: space-between;
+    gap: 12px;
+    align-items: center;
+    padding-top: 16px;
+    margin-top: 16px;
+    border-top: 1px solid var(--ts-border);
+}
+
+.ts-order__total strong {
+    font-size: 1.25rem;
+}
+
+@media (max-width: 900px) {
+    .ts-order__detail {
+        grid-template-columns: minmax(0, 1fr);
+    }
+}
+
+@media (max-width: 480px) {
+    .ts-order__lookup {
+        align-items: stretch;
+        flex-direction: column;
+    }
+}
