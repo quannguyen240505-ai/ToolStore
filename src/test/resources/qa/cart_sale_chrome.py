@@ -37,11 +37,11 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
                                stdout=log, stderr=subprocess.STDOUT)
     session = None
 
-    def call(method, path, payload=None):
+    def call(method, path, payload=None, timeout=15):
         data = None if payload is None else json.dumps(payload).encode()
         request = Request(driver_url + path, data=data, method=method, headers={"Content-Type": "application/json"})
         try:
-            with opener.open(request, timeout=15) as response:
+            with opener.open(request, timeout=timeout) as response:
                 body = json.load(response)
         except HTTPError as ex:
             # Giữ thông tin stale/intercepted/not-found từ WebDriver để phân biệt lỗi UI với chờ trang.
@@ -165,8 +165,10 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         binary = os.getenv("CHROME_BIN") or shutil.which("google-chrome") or shutil.which("chromium")
         if binary:
             options["binary"] = binary
+        # CI có thể khởi động Chrome chậm; chỉ tăng thời gian tạo session, không retry giao dịch.
         created = call("POST", "/session", {"capabilities": {"alwaysMatch": {
-            "browserName": "chrome", "goog:chromeOptions": options, "goog:loggingPrefs": {"browser": "ALL"}}}})
+            "browserName": "chrome", "goog:chromeOptions": options, "goog:loggingPrefs": {"browser": "ALL"}}}},
+                       timeout=30)
         session = created["sessionId"]
         print("CHROME QA browserVersion=" + str(created["capabilities"].get("browserVersion")), flush=True)
         command("POST", "/goog/cdp/execute", {"cmd": "Emulation.setDeviceMetricsOverride",
@@ -192,6 +194,9 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
 
         start_payment()
         click_and_wait_for_navigation("form[action='/sale/method']:has(input[value='CASH']) button", "/sale/checkout")
+        wait(lambda: js("const e = document.querySelector('#cash-given'); "
+                        "return !!e && !e.disabled && !e.readOnly && e.getClientRects().length > 0;"),
+             "Ô nhập tiền mặt chưa thể tương tác")
         type_text("#cash-given", "100000")
         click_and_wait_for_navigation("form[action='/sale/cash'] button", "/sale/cash")
         require_text("Còn thiếu 25.000 ₫")
@@ -234,6 +239,27 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         critical = [e["message"] for e in errors if e.get("level") == "SEVERE" and "favicon" not in e.get("message", "")]
         assert not critical, critical
         print("CHROME QA PASS: hai luồng bán hàng thật, 4 dialog, tiền thiếu, chuyển khoản, giỏ rỗng", flush=True)
+    except Exception:
+        # Thu bằng chứng trước khi đóng browser; không lưu token hoặc giá trị form.
+        # Không chụp màn hình đăng nhập, không làm mất exception gốc nếu thu evidence lỗi.
+        if session:
+            try:
+                path = js("return location.pathname;")
+                print("CHROME QA failure path", path, flush=True)
+                dom = js("const copy = document.documentElement.cloneNode(true); "
+                         "copy.querySelectorAll('input,textarea,script').forEach(e => { "
+                         "e.removeAttribute('value'); if (e.tagName !== 'INPUT') e.textContent = ''; }); "
+                         "copy.querySelectorAll('meta,link').forEach(e => e.remove()); "
+                         "return copy.outerHTML;")
+                (OUT / "cart-sale-chrome-failure.html").write_text(dom, encoding="utf-8")
+                if path != "/login" and not js("return !!document.querySelector('input[type=password]');"):
+                    image = command("GET", "/screenshot")
+                    (OUT / "cart-sale-chrome-failure.png").write_bytes(base64.b64decode(image))
+            except Exception as evidence_error:
+                print("CHROME QA không thu đủ evidence:", type(evidence_error).__name__, flush=True)
+        else:
+            print("CHROME QA chưa tạo được browser session; kiểm tra cart-sale-chromedriver.log", flush=True)
+        raise
     finally:
         try:
             if session:

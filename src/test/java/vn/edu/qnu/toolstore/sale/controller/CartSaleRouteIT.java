@@ -14,6 +14,7 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.TimeUnit;
 import java.util.regex.Pattern;
+import org.javamoney.moneta.Money;
 import org.junit.jupiter.api.AfterEach;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -213,6 +214,7 @@ class CartSaleRouteIT {
                 assertTrue(carts.findByOwnerId(staff.getId()).orElseThrow().lines().isEmpty());
             });
         }
+        verifyCompletedSalesInOrd(staff, product, 1);
     }
 
     // Kiểm thử Chrome là acceptance QA bổ sung; CI bắt buộc chạy, local bật rõ ràng khi đã có ChromeDriver.
@@ -260,7 +262,97 @@ class CartSaleRouteIT {
             assertEquals(3, quantity(product.getId()));
             assertTrue(carts.findByOwnerId(staff.getId()).orElseThrow().lines().isEmpty());
         });
+        verifyCompletedSalesInOrd(staff, product, 2);
     }
+
+    /** Issue #21: ORD đọc các đơn thực sự được tạo qua SALE, không tạo Order fixture riêng. */
+    private void verifyCompletedSalesInOrd(UserAccount staff, ToolProduct product, int expectedCount) throws Exception {
+        var snapshots = transactions.execute(tx -> {
+            var attempts = em.createQuery("select a from CheckoutAttempt a where a.ownerId = :owner",
+                    CheckoutAttempt.class).setParameter("owner", staff.getId()).getResultList();
+            var completed = attempts.stream().filter(a -> a.getState() == CheckoutState.COMPLETED).toList();
+            assertEquals(expectedCount, completed.size());
+            var sold = completed.stream().map(a -> {
+                var order = em.find(ToolStoreOrder.class, a.getResult().getOrderId());
+                assertNotNull(order);
+                return new SoldOrder(order.getOrderCode(), order.getSellerNameSnapshot(),
+                        order.getPaymentInfo().getMethod(), order.getPaymentInfo().getTransferCode());
+            }).toList();
+
+            // Chỉ thay đổi fixture sau commit để kiểm tra ORD không đọc giá/tên hiện hành.
+            var changed = catalog.findById(product.getId()).orElseThrow();
+            changed.setName("Tên dụng cụ sau bán");
+            changed.setPrice(Money.of(999_000, "VND"));
+            catalog.save(changed);
+            var profile = profiles.findById(staff.getId()).orElseThrow();
+            profile.updateContact("Tên nhân viên sau bán", profile.phone());
+            profiles.save(profile);
+            return sold;
+        });
+        assertNotNull(snapshots);
+        var other = register(AccountRoles.STAFF);
+        var manager = register(AccountRoles.MANAGER);
+        var owner = register(AccountRoles.OWNER);
+        try (var seller = new CartSaleBrowser(port); var outsider = new CartSaleBrowser(port);
+                var management = new CartSaleBrowser(port); var ownership = new CartSaleBrowser(port)) {
+            seller.login(staff.getUsername(), PASSWORD);
+            outsider.login(other.getUsername(), PASSWORD);
+            management.login(manager.getUsername(), PASSWORD);
+            ownership.login(owner.getUsername(), PASSWORD);
+            var history = seller.get("/orders");
+            assertEquals(200, history.statusCode());
+            assertEquals(expectedCount, history.body().split("data-order-row", -1).length - 1);
+            var foreignHistory = outsider.get("/orders");
+            assertEquals(200, foreignHistory.statusCode());
+            for (var sold : snapshots) {
+                assertTrue(history.body().contains(sold.code()));
+                assertFalse(foreignHistory.body().contains(sold.code()));
+                for (var allowed : List.of(seller, management, ownership)) {
+                    var detail = allowed.get("/orders/" + sold.code());
+                    assertEquals(200, detail.statusCode());
+                    assertTrue(detail.body().contains("data-order-detail"));
+                    assertTrue(detail.body().contains(sold.code()));
+                    assertTrue(detail.body().contains("<dd>" + sold.sellerName() + "</dd>"));
+                    assertTrue(detail.body().contains("Kìm kiểm thử giao diện"));
+                    assertTrue(detail.body().contains(product.getSku()));
+                    assertTrue(detail.body().contains("125.000"));
+                    assertFalse(detail.body().contains("999.000"));
+                    assertFalse(detail.body().contains("Tên dụng cụ sau bán"));
+                    assertEquals("no-store", detail.headers().firstValue("Cache-Control").orElseThrow());
+                    if (sold.method() == PaymentKind.BANK_TRANSFER) {
+                        assertTrue(detail.body().contains("Chuyển khoản mô phỏng"));
+                        assertTrue(detail.body().contains(sold.transferCode()));
+                    } else {
+                        assertEquals(PaymentKind.CASH, sold.method());
+                        assertTrue(detail.body().contains("Tiền mặt"));
+                        assertTrue(detail.body().contains("150.000"));
+                        assertTrue(detail.body().contains("25.000"));
+                    }
+                    var lookup = allowed.get("/orders/lookup?code=" + sold.code());
+                    assertEquals(200, lookup.statusCode());
+                    assertTrue(lookup.body().contains("data-order-detail"));
+                }
+                assertEquals(403, outsider.get("/orders/" + sold.code()).statusCode());
+                var restricted = outsider.get("/orders/lookup?code=" + sold.code());
+                assertEquals(200, restricted.statusCode());
+                var summary = Pattern.compile("(?s)data-order-summary[^>]*>(.*?)</section>").matcher(restricted.body());
+                assertTrue(summary.find());
+                assertEquals(4, summary.group(1).split("<dt>", -1).length - 1);
+                assertTrue(summary.group(1).contains(sold.code()));
+                assertTrue(summary.group(1).contains("125.000"));
+                assertFalse(restricted.body().contains("data-order-detail"));
+                assertFalse(restricted.body().contains(product.getSku()));
+                assertFalse(restricted.body().contains("Kìm kiểm thử giao diện"));
+                assertFalse(summary.group(1).contains(sold.sellerName()));
+                if (sold.transferCode() != null) {
+                    assertFalse(restricted.body().contains(sold.transferCode()));
+                }
+            }
+        }
+        System.out.println("ISSUE 21 CART/SALE -> ORD PASS: " + expectedCount + " đơn thực, snapshot và RBAC");
+    }
+
+    private record SoldOrder(String code, String sellerName, PaymentKind method, String transferCode) { }
 
     private UserAccount register(Role role) {
         var unique = UUID.randomUUID().toString();
