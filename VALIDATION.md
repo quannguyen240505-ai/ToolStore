@@ -660,3 +660,75 @@ kiểm thử, không phải độ bao phủ riêng module ORD.
 - Final Release Acceptance: chưa kết luận.
 
 Tài liệu chi tiết: docs/ORD_ORDER_QUERY.md.
+
+## SYS-21 - System Integration Acceptance
+
+Ngày nghiệm thu: 02/01/2027.
+
+### Checkpoint
+
+- Issue: #21.
+- Branch: `test/system-integration-acceptance`.
+- Baseline: `6f6c27b406f56f60d2f5783f868a0d7c69699c05`.
+- PR #34 đã merge vào develop.
+- Develop CI: 269/269 PASS.
+
+### Final Regression
+
+| Nhóm kiểm thử | Tổng | PASS | Failures | Errors | Skipped |
+|---|---:|---:|---:|---:|---:|
+| Unit Test | 145 | 145 | 0 | 0 | 0 |
+| Integration Test | 125 | 125 | 0 | 0 | 0 |
+| Tổng cộng | 270 | 270 | 0 | 0 | 0 |
+
+- Surefire: 37 suites.
+- Failsafe: 21 suites.
+- Maven clean verify, profile mysql-it: BUILD SUCCESS.
+- Chrome E2E: CASH và BANK_TRANSFER PASS.
+- Architecture Verification: PASS.
+
+### Kiểm thử đồng thời INV và SALE
+
+Test bổ sung:
+
+`SaleAccountHandoffIT.concurrentReceiptAndSalePreserveStockAndCommittedRecords`
+
+- Tồn kho ban đầu: 5.
+- Nhập thêm: 10.
+- Bán: 2.
+- Tồn kho cuối: 13.
+- Phiếu nhập và Checkout đều COMPLETED.
+- Đúng một đơn hàng và một khoản thanh toán.
+- Giỏ hàng được làm rỗng sau khi bán.
+- Không thay đổi Production Code, Schema hoặc Dependency.
+
+### Runtime và Persistence
+
+- Executable JAR chạy độc lập trên Java 25 và MySQL.
+- Hibernate Schema Validation thành công.
+- Kiểm tra thủ công sau khi khởi động lại ứng dụng:
+  ACC, PRD, INV, CART, SALE và ORD đều bảo toàn dữ liệu
+  trong phạm vi dữ liệu demo đã đối chiếu.
+- Không sử dụng Database kiểm thử để chạy demo.
+
+### Evidence
+
+- RegressionSummary.json.
+- Surefire và Failsafe XML Reports.
+- cart-sale-chrome.log.
+- Concurrency Diff.
+- Runtime Restart Evidence.
+- SHA256 của JAR sau Final Regression:
+  `7B132A719FE32F918CDB6F75F339B4A7DD9A383685B66F3B8C153FB456EE8510`.
+
+### Giới hạn và trạng thái bàn giao
+
+- Local System Integration Acceptance: PASS.
+- Requirements Traceability: đã liên kết yêu cầu cấp hệ thống
+  với các Test Class và Test Method tiêu biểu.
+- Chưa xác nhận riêng lẻ toàn bộ 93 Business Rules
+  và 148 Scenario chỉ từ kết quả Regression.
+- Runtime Persistence là kiểm thử thủ công sau restart,
+  không thay thế kiểm thử crash recovery toàn diện.
+- Final Pull Request, Remote CI và Review: chờ thực hiện.
+- Final Release Acceptance: chưa kết luận.

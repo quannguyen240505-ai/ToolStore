@@ -64,6 +64,9 @@ import vn.edu.qnu.toolstore.cart.support.CartSaleBrowser;
 import vn.edu.qnu.toolstore.sale.domain.CheckoutAttempt;
 import vn.edu.qnu.toolstore.sale.domain.ToolStoreOrder;
 import vn.edu.qnu.toolstore.inventory.InventoryStockAccess;
+import vn.edu.qnu.toolstore.inventory.InventoryProductLookup;
+import vn.edu.qnu.toolstore.inventory.domain.ReceiptState;
+import vn.edu.qnu.toolstore.inventory.repository.StockReceiptRepository;
 import vn.edu.qnu.toolstore.inventory.repository.InventoryMetadataRepository;
 import vn.edu.qnu.toolstore.product.domain.ToolProduct;
 import vn.edu.qnu.toolstore.product.ProductStatus;
@@ -110,6 +113,8 @@ class SaleAccountHandoffIT {
     @Autowired InventoryStockAccess inventoryAccess;
     @Autowired UniqueInventory<UniqueInventoryItem> inventory;
     @Autowired InventoryMetadataRepository metadata;
+    @Autowired StockReceiptRepository receipts;
+    private final List<UUID> receiptFixtures = new ArrayList<>();
     private final List<ProductIdentifier> productFixtures = new ArrayList<>();
 
     @BeforeEach
@@ -134,6 +139,10 @@ class SaleAccountHandoffIT {
             for (var id : attemptIds) {
                 var attempt = entityManager.find(CheckoutAttempt.class, id);
                 if (attempt != null) entityManager.remove(attempt);
+            }
+            entityManager.flush();
+            for (var id : receiptFixtures) {
+                receipts.findById(id).ifPresent(receipts::delete);
             }
             entityManager.flush();
             for (var id : accounts) {
@@ -349,6 +358,59 @@ class SaleAccountHandoffIT {
             });
         } finally {
             STOCK_RACE.compareAndSet(race, null);
+        }
+    }
+
+    @Test
+    void concurrentReceiptAndSalePreserveStockAndCommittedRecords() throws Exception {
+        var manager = register(AccountRoles.MANAGER);
+        var staff = register();
+        var product = saleProduct();
+        try (var inv = new CartSaleBrowser(port); var sale = new CartSaleBrowser(port);
+                var pool = Executors.newFixedThreadPool(2)) {
+            inv.login(manager.getUsername(), PASSWORD);
+            sale.login(staff.getUsername(), PASSWORD);
+            var created = inv.postForm("/inventory/receipts", Map.of(),
+                    inv.formToken("/inventory/receipts/new"));
+            assertEquals(302, created.statusCode());
+            String path = java.net.URI.create(created.headers().firstValue("Location").orElseThrow()).getPath();
+            UUID receiptId = UUID.fromString(path.substring(path.lastIndexOf('/') + 1));
+            receiptFixtures.add(receiptId);
+            String token = inv.formToken(path);
+            assertEquals(302, inv.postForm(path + "/add", Map.of(
+                    "product", product.getId().toString(), "quantity", "10"), token).statusCode());
+            var id = open(staff, sale.sessionId(), product.getId(), product.getSku());
+            var page = pageOf(id);
+            var race = new StockRace(product.getId(), new CyclicBarrier(2), new AtomicInteger());
+            assertTrue(STOCK_RACE.compareAndSet(null, race));
+            try {
+                // Hai giao dịch gặp nhau trước khóa PRD, không dùng sleep để giả lập cạnh tranh.
+                var receiptResult = pool.submit(() -> inv.postForm(path + "/confirm", Map.of(), token));
+                var saleResult = pool.submit(() -> operation(sale, id, page, "confirm", null));
+                assertEquals(302, receiptResult.get(40, TimeUnit.SECONDS).statusCode());
+                var response = saleResult.get(40, TimeUnit.SECONDS);
+                assertEquals(204, response.statusCode());
+                assertEquals("COMPLETED", response.headers().firstValue(CHECKOUT_STATE).orElseThrow());
+                assertEquals(2, race.arrivals().get());
+                transactions.executeWithoutResult(status -> {
+                    assertEquals(13, quantityOf(product.getId()));
+                    var receipt = receipts.findById(receiptId).orElseThrow();
+                    assertEquals(ReceiptState.COMPLETED, receipt.getState());
+                    assertEquals(1, receipt.getLines().size());
+                    var line = receipt.getLines().getFirst();
+                    assertEquals(product.getId(), line.getProductId());
+                    assertEquals(10, line.getQuantity());
+                    assertTrue(List.of(3, 5).contains(line.getQuantityBefore()));
+                    assertEquals(line.getQuantityBefore() + 10, line.getQuantityAfter().intValue());
+                    var attempt = attempts.findById(id).orElseThrow();
+                    assertEquals(CheckoutState.COMPLETED, attempt.getState());
+                    assertEquals(1L, orderCount(id));
+                    assertEquals(1L, paymentCount(attempt.getResult().getOrderId()));
+                    assertTrue(carts.findById(attempt.getCartId()).orElseThrow().lines().isEmpty());
+                });
+            } finally {
+                STOCK_RACE.compareAndSet(race, null);
+            }
         }
     }
 
@@ -847,7 +909,8 @@ class SaleAccountHandoffIT {
                             || (InventoryStockAccess.class.isAssignableFrom(targetClass) && name.equals("recordStockChange"))
                             || (StaffCartRepository.class.isAssignableFrom(targetClass) && name.equals("save"))
                             || (CheckoutAttemptRepository.class.isAssignableFrom(targetClass) && name.equals("save"))
-                            || (SaleStockGuard.class.isAssignableFrom(targetClass) && name.equals("lockAndValidate"));
+                            || (SaleStockGuard.class.isAssignableFrom(targetClass) && name.equals("lockAndValidate"))
+                            || (InventoryProductLookup.class.isAssignableFrom(targetClass) && name.equals("lockProduct"));
                 }
             };
             return new DefaultPointcutAdvisor(pointcut, (MethodInterceptor) invocation -> {
@@ -858,6 +921,10 @@ class SaleAccountHandoffIT {
                         && lines.stream().anyMatch(line -> line instanceof CheckoutLine item
                                 && race.productId().equals(item.getProductId()))) {
                     // Cả hai T2 đã khóa tài khoản/giỏ/lượt riêng, chưa khóa sản phẩm.
+                    race.arrivals().incrementAndGet();
+                    race.barrier().await(10, TimeUnit.SECONDS);
+                }
+                if (race != null && name.equals("lockProduct") && race.productId().equals(argument)) {
                     race.arrivals().incrementAndGet();
                     race.barrier().await(10, TimeUnit.SECONDS);
                 }
