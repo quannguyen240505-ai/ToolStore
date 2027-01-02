@@ -14,6 +14,7 @@ import sys
 import tempfile
 import time
 from urllib.parse import urlencode
+from urllib.error import HTTPError
 from urllib.request import Request, build_opener, ProxyHandler
 
 BASE, USER, PASSWORD, SKU, PID = sys.argv[1:]
@@ -39,8 +40,12 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
     def call(method, path, payload=None):
         data = None if payload is None else json.dumps(payload).encode()
         request = Request(driver_url + path, data=data, method=method, headers={"Content-Type": "application/json"})
-        with opener.open(request, timeout=15) as response:
-            body = json.load(response)
+        try:
+            with opener.open(request, timeout=15) as response:
+                body = json.load(response)
+        except HTTPError as ex:
+            # Giữ thông tin stale/intercepted/not-found từ WebDriver để phân biệt lỗi UI với chờ trang.
+            raise RuntimeError(f"WebDriver {ex.code}: {ex.read().decode(errors='replace')}") from ex
         value = body.get("value")
         if isinstance(value, dict) and value.get("error"):
             raise RuntimeError(value)
@@ -119,7 +124,14 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         navigate("/cart?" + urlencode({"keyword": SKU}))
         require_text(SKU)
         click("form[action='/cart/mutate']:has(input[name='action'][value='ADD']):has(input[name='productId'][value='" + PID + "']) button")
+        require_text("Giỏ hàng (1)")
+        require_text("Đã lưu thay đổi giỏ hàng.")
         require_text("125.000 ₫")
+        # Không chỉ dựa vào giá của dòng danh mục còn trong DOM cũ.
+        wait(lambda: js("return location.pathname === '/cart' && document.readyState === 'complete' && "
+                        "document.querySelector('form[action=\"/cart/mutate\"]:has(input[value=\"SET\"]) input[name=quantity]')?.value === '1' && "
+                        "document.querySelector('form[action=\"/sale/prepare\"] button.ts-button--primary:not(:disabled)') !== null;"),
+             "Giỏ sau ADD chưa được lưu hoặc chưa thể thanh toán")
 
     def start_payment():
         click("form[action='/sale/prepare'] button.ts-button--primary")
@@ -183,7 +195,10 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         snapshot("09-cash-success")
         click("main a[href='/cart']")
         require_text("Giỏ hàng đang trống")
+        require_text("Giỏ hàng (0)")
+        snapshot("09b-after-cash")
         find_and_add()
+        snapshot("09c-second-cart")
         start_payment()
         click("form[action='/sale/method']:has(input[value='BANK_TRANSFER']) button")
         require_text("không kết nối ngân hàng thật")
