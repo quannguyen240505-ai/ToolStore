@@ -945,5 +945,3 @@ class SaleAccountHandoffIT {
         }
     }
 }
-
-

@@ -57,4 +57,3 @@ public class CartLine {
         return lastSeenUnitPriceVnd;
     }
 }
-

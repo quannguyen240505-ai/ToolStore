@@ -557,4 +557,3 @@ class SalespointDomainMappingIT {
     private static class InjectedFailure extends RuntimeException {
     }
 }
-

@@ -75,6 +75,23 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
     def click(selector):
         command("POST", "/element/" + element(selector) + "/click", {})
 
+    def click_and_wait_for_navigation(selector, expected_path=None):
+        # Route Thymeleaf trả document mới, kể cả POST trả về cùng URL.
+        # Đánh dấu document cũ để không đọc nhầm DOM trước khi response render.
+        # Chỉ click một lần; không gửi lại thao tác ghi nếu response chậm.
+        js("document.__toolstoreQaBeforeSubmit = true;")
+        click(selector)
+        try:
+            wait(lambda: js("return document.__toolstoreQaBeforeSubmit !== true && "
+                            "document.readyState === 'complete' && "
+                            "(arguments[0] === null || location.pathname === arguments[0]);",
+                            expected_path),
+                 "Document mới chưa sẵn sàng sau thao tác: " + selector)
+        except AssertionError:
+            print("CHROME QA path", js("return location.pathname + location.search;"), flush=True)
+            print("CHROME QA body", js("return document.querySelector('main')?.innerText.slice(0, 1500);"), flush=True)
+            raise
+
     def type_text(selector, value):
         e = "/element/" + element(selector)
         command("POST", e + "/clear", {})
@@ -123,7 +140,7 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
     def find_and_add():
         navigate("/cart?" + urlencode({"keyword": SKU}))
         require_text(SKU)
-        click("form[action='/cart/mutate']:has(input[name='action'][value='ADD']):has(input[name='productId'][value='" + PID + "']) button")
+        click_and_wait_for_navigation("form[action='/cart/mutate']:has(input[name='action'][value='ADD']):has(input[name='productId'][value='" + PID + "']) button", "/cart")
         require_text("Giỏ hàng (1)")
         require_text("Đã lưu thay đổi giỏ hàng.")
         require_text("125.000 ₫")
@@ -134,10 +151,10 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
              "Giỏ sau ADD chưa được lưu hoặc chưa thể thanh toán")
 
     def start_payment():
-        click("form[action='/sale/prepare'] button.ts-button--primary")
+        click_and_wait_for_navigation("form[action='/sale/prepare'] button.ts-button--primary", "/cart")
         show_modal("#sale-total")
         snapshot("04-confirm-total")
-        click("#sale-total form[action='/sale/start'] button[type='submit']")
+        click_and_wait_for_navigation("#sale-total form[action='/sale/start'] button[type='submit']", "/sale/checkout")
         require_text("Chọn phương thức để nhập thông tin thanh toán.")
         snapshot("05-payment-choice")
 
@@ -157,7 +174,7 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         navigate("/login")
         type_text("input[name='username']", USER)
         type_text("input[name='password']", PASSWORD)
-        click("form[action='/login'] button[type='submit']")
+        click_and_wait_for_navigation("form[action='/login'] button[type='submit']")
         wait(lambda: js("return location.pathname !== '/login';"), "Đăng nhập Chrome chưa thành công")
         navigate("/cart?" + urlencode({"keyword": SKU}))
         require_text("Giỏ hàng đang trống")
@@ -174,14 +191,14 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         close_modal("#cart-clear")
 
         start_payment()
-        click("form[action='/sale/method']:has(input[value='CASH']) button")
+        click_and_wait_for_navigation("form[action='/sale/method']:has(input[value='CASH']) button", "/sale/checkout")
         type_text("#cash-given", "100000")
-        click("form[action='/sale/cash'] button")
+        click_and_wait_for_navigation("form[action='/sale/cash'] button", "/sale/cash")
         require_text("Còn thiếu 25.000 ₫")
         assert js("return document.getElementById('sale-confirm').disabled;")
         snapshot("06-cash-short")
         type_text("#cash-given", "150000")
-        click("form[action='/sale/cash'] button")
+        click_and_wait_for_navigation("form[action='/sale/cash'] button", "/sale/cash")
         require_text("25.000 ₫")
         assert not js("return document.getElementById('sale-confirm').disabled;")
         snapshot("07-cash-valid")
@@ -189,28 +206,28 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         show_modal("#sale-end")
         snapshot("08-end-dialog")
         close_modal("#sale-end")
-        click("#sale-confirm")
+        click_and_wait_for_navigation("#sale-confirm", "/sale/result")
         require_text("Bán hàng thành công")
         require_text("Phương thức: Tiền mặt")
         snapshot("09-cash-success")
-        click("main a[href='/cart']")
+        click_and_wait_for_navigation("main a[href='/cart']", "/cart")
         require_text("Giỏ hàng đang trống")
         require_text("Giỏ hàng (0)")
         snapshot("09b-after-cash")
         find_and_add()
         snapshot("09c-second-cart")
         start_payment()
-        click("form[action='/sale/method']:has(input[value='BANK_TRANSFER']) button")
+        click_and_wait_for_navigation("form[action='/sale/method']:has(input[value='BANK_TRANSFER']) button", "/sale/checkout")
         require_text("không kết nối ngân hàng thật")
         snapshot("10-transfer")
-        click("form[action='/sale/transfer'] button")
+        click_and_wait_for_navigation("form[action='/sale/transfer'] button", "/sale/transfer")
         require_text("Giao dịch mô phỏng thành công")
         snapshot("11-transfer-verified")
-        click("#sale-confirm")
+        click_and_wait_for_navigation("#sale-confirm", "/sale/result")
         require_text("Bán hàng thành công")
         require_text("Phương thức: Chuyển khoản mô phỏng")
         snapshot("12-transfer-success")
-        click("main a[href='/cart']")
+        click_and_wait_for_navigation("main a[href='/cart']", "/cart")
         require_text("Giỏ hàng đang trống")
         snapshot("13-after-sale")
         errors = command("POST", "/log", {"type": "browser"})

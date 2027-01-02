@@ -23,4 +23,3 @@ public interface StaffCartRepository {
 
     void saveReceipt(CartMutationReceipt receipt);
 }
-

@@ -158,4 +158,3 @@ Không thay code production hoặc test cũ để ép PASS.
 | Chất lượng code | Constructor injection, package theo trách nhiệm, domain đóng gói field, comment/Javadoc tiếng Việt giải thích khóa/transaction, không thêm thư viện, không ghi trực tiếp repository từ controller | Giữ các phần đạt, không refactor cơ học; cần review độc lập và kiểm UI thật trước Done. |
 
 Đối chiếu theo UMLet trong bộ hồ sơ Object Design đã có và MC v0.5 mục 6–8. Business Rules v1.3 được truy qua BR-ID trong MC/Refined Use Cases; file BR gốc chưa truy xuất được ở phiên kiểm chứng này. Không xác nhận 51 Scenario E2E từ test fixture. Còn mở: tranh chấp nhập hàng/dừng bán xen kẽ, va chạm mã order có chủ đích, crash/restart tiến trình thật và ORD lịch sử, browser production, các route/lookup/simulator chờ chốt. Chưa PR, chưa merge, chưa Done.
-

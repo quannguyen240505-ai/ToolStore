@@ -64,4 +64,3 @@ public class CartMutationReceipt {
     public record Key(UUID cartId, UUID requestId) implements Serializable {
     }
 }
-

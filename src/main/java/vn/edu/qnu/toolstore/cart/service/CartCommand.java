@@ -48,4 +48,3 @@ public record CartCommand(UUID requestId, long expectedVersion, Action action,
         }
     }
 }
-

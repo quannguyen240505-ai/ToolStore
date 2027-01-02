@@ -155,4 +155,3 @@ class InventoryServiceIT {
                 .getQuantity().getAmount().intValueExact();
     }
 }
-

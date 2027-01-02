@@ -36,4 +36,3 @@ public record CartLineView(ProductIdentifier productId, String sku, String produ
         NOT_FOR_SALE, OUT_OF_STOCK, INSUFFICIENT_STOCK
     }
 }
-

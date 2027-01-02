@@ -158,4 +158,3 @@ class CheckoutPricingIT {
                 MIDNIGHT.minusSeconds(3600), MIDNIGHT));
     }
 }
-

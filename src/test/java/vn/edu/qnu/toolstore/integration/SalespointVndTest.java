@@ -47,4 +47,3 @@ class SalespointVndTest {
         assertEquals(ProductIdentifier.of(original.getId().toString()), order.getLineDetails().getFirst().getProductId());
     }
 }
-
