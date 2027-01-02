@@ -95,15 +95,25 @@ with (OUT / "cart-sale-chromedriver.log").open("w") as log, tempfile.TemporaryDi
         print("CHROME QA SNAPSHOT", name, flush=True)
 
     def show_modal(selector):
-        wait(lambda: js("return !!document.querySelector(arguments[0] + '.show');", selector),
-             "Dialog không hiển thị: " + selector)
+        # Bootstrap thêm .show trước khi animation và focus trap hoàn tất.
+        # Chỉ gửi thao tác bàn phím khi dialog thật sự sẵn sàng nhận focus.
+        wait(lambda: js("const m = document.querySelector(arguments[0]); return !!m && "
+                        "m.classList.contains('show') && m.getAttribute('aria-modal') === 'true' && "
+                        "m.contains(document.activeElement);", selector),
+             "Dialog chưa hiển thị hoặc chưa nhận focus: " + selector)
 
     def close_modal(selector):
         # ESC qua WebDriver, kiểm chứng modal đóng và trả focus.
         command("POST", "/actions", {"actions": [{"type": "key", "id": "keyboard",
                 "actions": [{"type": "keyDown", "value": "\ue00c"}, {"type": "keyUp", "value": "\ue00c"}]}]})
-        wait(lambda: js("return !document.querySelector(arguments[0] + '.show') && !document.querySelector('.modal-backdrop');", selector),
-             "Dialog không đóng khi nhấn ESC: " + selector)
+        try:
+            wait(lambda: js("return !document.querySelector(arguments[0] + '.show') && "
+                            "!document.querySelector('.modal-backdrop');", selector),
+                 "Dialog không đóng khi nhấn ESC: " + selector)
+        except AssertionError:
+            print("CHROME QA dialog focus", js("return document.activeElement?.outerHTML.slice(0,300);"), flush=True)
+            raise
+        assert js("return !document.querySelector(arguments[0]).contains(document.activeElement);", selector), "Focus vẫn nằm trong dialog đã đóng"
 
     def find_and_add():
         navigate("/cart?" + urlencode({"keyword": SKU}))
