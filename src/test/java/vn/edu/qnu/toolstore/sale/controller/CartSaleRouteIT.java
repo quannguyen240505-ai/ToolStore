@@ -236,7 +236,9 @@ class CartSaleRouteIT {
                 product.getSku(), product.getId().toString())
                 .redirectErrorStream(true).redirectOutput(Path.of("target/failsafe-reports/cart-sale-chrome.log").toFile()).start();
         try {
-            assertTrue(process.waitFor(90, TimeUnit.SECONDS), "Chrome QA vượt thời hạn");
+            // Python: 100s gồm startup 30s + thao tác; tối đa 2s diagnostic, 2s đóng session,
+            // 10s dừng driver và 5s cleanup profile. 125s là watchdog giữ khoảng đệm 6s.
+            assertTrue(process.waitFor(125, TimeUnit.SECONDS), "Chrome QA vượt thời hạn");
             assertEquals(0, process.exitValue(), () -> {
                 try { return java.nio.file.Files.readString(Path.of("target/failsafe-reports/cart-sale-chrome.log")); }
                 catch (java.io.IOException ex) { return "Không đọc được log Chrome QA"; }
@@ -352,7 +354,8 @@ class CartSaleRouteIT {
         System.out.println("ISSUE 21 CART/SALE -> ORD PASS: " + expectedCount + " đơn thực, snapshot và RBAC");
     }
 
-    private record SoldOrder(String code, String sellerName, PaymentKind method, String transferCode) { }
+    private record SoldOrder(String code, String sellerName, PaymentKind method, String transferCode) {
+    }
 
     private UserAccount register(Role role) {
         var unique = UUID.randomUUID().toString();
