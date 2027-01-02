@@ -537,5 +537,3 @@ class CheckoutAccountIT {
         }
     }
 }
-
-
