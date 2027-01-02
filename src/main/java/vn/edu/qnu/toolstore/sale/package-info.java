@@ -1,2 +1,2 @@
-/** Reserved package for sale. Implement using the approved design. */
+/** Điều phối thanh toán và ghi nhận đơn qua các API công bố của CART/ACC/PRD/INV. */
 package vn.edu.qnu.toolstore.sale;
